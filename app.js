@@ -231,7 +231,7 @@ function ttIcon(m) { if (/^(ARRIVE|WAYPOINT)/.test(m)) return 'arr'; if (m === '
 async function routeTT(pts, alt) {
   const base = `https://api.tomtom.com/routing/1/calculateRoute/${pts.map(p => p[1].toFixed(6) + ',' + p[0].toFixed(6)).join(':')}/json?key=${encodeURIComponent(S.key)}&traffic=true&travelMode=car&routeType=fastest&instructionsType=text&language=de-DE&sectionType=traffic${S.avoidMw ? '&avoid=motorways' : ''}${alt ? '&maxAlternatives=2' : ''}`;
   let res = await fetch(base + '&sectionType=speedLimit&sectionType=lanes');
-  if (res.status === 400) res = await fetch(base);
+  if (!res.ok) res = await fetch(base);
   if (!res.ok) throw new Error('TomTom ' + res.status);
   return (await res.json()).routes.map(ttParse);
 }
@@ -275,9 +275,12 @@ function osrmText(st) {
   }
 }
 async function routeOSRM(pts, alt) {
-  const base = `https://router.project-osrm.org/route/v1/driving/${pts.map(p => p[0].toFixed(6) + ',' + p[1].toFixed(6)).join(';')}?overview=full&geometries=geojson&steps=true&annotations=maxspeed${alt ? '&alternatives=2' : ''}`;
-  let res = await fetch(base + (S.avoidMw ? '&exclude=motorway' : ''));
-  if (!res.ok && S.avoidMw) res = await fetch(base);
+  const base = `https://router.project-osrm.org/route/v1/driving/${pts.map(p => p[0].toFixed(6) + ',' + p[1].toFixed(6)).join(';')}?overview=full&geometries=geojson&steps=true${alt ? '&alternatives=2' : ''}`;
+  const tries = [];
+  for (const ann of ['&annotations=true', '']) { if (S.avoidMw) tries.push(base + ann + '&exclude=motorway'); tries.push(base + ann); }
+  let res;
+  for (const u of tries) { try { res = await fetch(u); if (res.ok) break; } catch (e) { res = null; } }
+  if (!res) throw new Error('Kein Netz zum Routenserver');
   if (!res.ok) throw new Error('Route ' + res.status);
   const j = await res.json(); if (j.code !== 'Ok') throw new Error(j.message || j.code);
   return j.routes.map(osrmParse);
@@ -403,7 +406,8 @@ async function computeRoutes() {
     const b = all.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(all[0], all[0]));
     map.fitBounds(b, { padding: { top: 90, bottom: $('#sheet').offsetHeight + 30, left: 40, right: 80 }, bearing: 0, pitch: 0, duration: 800 });
   } catch (e) {
-    console.warn(e); $('#pRoutes').innerHTML = `<div class="hint">Keine Route gefunden.${navigator.onLine ? '' : ' Offline: Routen brauchen Internet.'}</div>`;
+    console.warn(e); $('#pRoutes').innerHTML = `<div class="hint">Keine Route gefunden.${navigator.onLine ? ' (' + esc(e && e.message || e) + ')' : ' Offline: Routen brauchen Internet.'}</div><button class="ghost" id="btnRetry">Nochmal versuchen</button>`;
+    $('#btnRetry').onclick = () => computeRoutes();
   }
 }
 let routes = [];
