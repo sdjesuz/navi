@@ -69,7 +69,7 @@ const fmtClock = d => d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '
 
 /* ---------- Symbole ---------- */
 function iconSVG(m, exit) {
-  if (m === 'arr') return `<svg viewBox="0 0 48 48"><path d="M24 3c-8 0-14 6-14 14 0 10 14 28 14 28s14-18 14-28c0-8-6-14-14-14z" fill="currentColor"/><circle cx="24" cy="17" r="5.5" fill="#1f8f55"/></svg>`;
+  if (m === 'arr') return `<svg viewBox="0 0 48 48"><path d="M24 3c-8 0-14 6-14 14 0 10 14 28 14 28s14-18 14-28c0-8-6-14-14-14z" fill="currentColor"/><circle cx="24" cy="17" r="5.5" fill="#0a5aa8"/></svg>`;
   if (m === 'rb') return `<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="10" fill="none" stroke="currentColor" stroke-width="5"/><path d="M24 34v12" stroke="currentColor" stroke-width="5"/><path d="M31 17l6-7" stroke="currentColor" stroke-width="5"/><path d="M31 5h9v9z" fill="currentColor"/><text x="24" y="29" font-size="14" font-weight="800" text-anchor="middle" fill="currentColor" font-family="system-ui">${esc(exit || '')}</text></svg>`;
   if (m === 180) return `<svg viewBox="0 0 48 48"><path d="M31 46V20a9 9 0 0 0-18 0v10" fill="none" stroke="currentColor" stroke-width="6"/><path d="M4 27l9 12 9-12z" fill="currentColor"/></svg>`;
   const a = typeof m === 'number' ? m : 0, r = rad(a), ex = (24 + 15 * Math.sin(r)).toFixed(1), ey = (24 - 15 * Math.cos(r)).toFixed(1);

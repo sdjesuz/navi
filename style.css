@@ -35,7 +35,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 body.nav #top{display:none}
 
 /* Banner */
-#banner{position:fixed;left:10px;right:10px;top:calc(var(--st) + 10px);z-index:6;background:var(--green);color:#fff;
+#banner{position:fixed;left:10px;right:10px;top:calc(var(--st) + 10px);z-index:6;background:#0a5aa8;color:#fff;border:3px solid #fff;
   border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:14px;box-shadow:0 8px 24px #0009}
 #bIcon{width:72px;height:72px;flex:none}
 #bIcon svg{width:100%;height:100%}
@@ -43,7 +43,7 @@ body.nav #top{display:none}
 #bDist b{font-size:44px;line-height:1;font-weight:800;letter-spacing:-1px}
 #bDist span{font-size:22px;font-weight:700;margin-left:4px}
 #bText{font-size:19px;font-weight:600;line-height:1.2;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#bNext{position:absolute;right:12px;bottom:-34px;background:#1f8f55;border-radius:0 0 12px 12px;padding:4px 10px;font-size:14px;display:flex;align-items:center;gap:6px}
+#bNext{position:absolute;right:12px;bottom:-34px;background:#084a8c;border-radius:0 0 12px 12px;padding:4px 10px;font-size:14px;display:flex;align-items:center;gap:6px}
 #bNext svg{width:22px;height:22px}
 
 /* Warnungen */
