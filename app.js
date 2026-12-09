@@ -131,13 +131,15 @@ function applyTheme() {
 }
 const empty = { type: 'FeatureCollection', features: [] };
 function addLayers() {
-  for (const id of ['route', 'jams', 'cams']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
+  for (const id of ['alts', 'route', 'jams', 'cams']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
   const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 10, a, 17, b];
+  map.addLayer({ id: 'alts-case', type: 'line', source: 'alts', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#5a6875', 'line-width': w(7, 18) } });
+  map.addLayer({ id: 'alts', type: 'line', source: 'alts', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#a9b8c6', 'line-width': w(4, 12) } });
   map.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0a3a8c', 'line-width': w(7, 20) } });
   map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#2f86ff', 'line-width': w(4, 13) } });
   map.addLayer({ id: 'jams', type: 'line', source: 'jams', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['match', ['get', 'cat'], 'ROAD_CLOSURE', '#222', 'ROAD_WORK', '#ff9800', '#e53935'], 'line-width': w(4, 13) } });
   map.addLayer({ id: 'cams', type: 'circle', source: 'cams', paint: { 'circle-radius': w(4, 11), 'circle-color': '#e53935', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
-  drawRoute(); drawCams(); applyTraffic();
+  drawRoute(); drawAlts(); drawCams(); applyTraffic();
 }
 function applyTraffic() {
   if (!map.getLayer('route-case')) return;
@@ -148,8 +150,8 @@ function applyTraffic() {
   const k = encodeURIComponent(S.key);
   map.addSource('tt-flow', { type: 'raster', tileSize: 256, tiles: [`https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${k}&tileSize=256`] });
   map.addSource('tt-inc', { type: 'raster', tileSize: 256, tiles: [`https://api.tomtom.com/traffic/map/4/tile/incidents/s3/{z}/{x}/{y}.png?key=${k}&tileSize=256`] });
-  map.addLayer({ id: 'tt-flow', type: 'raster', source: 'tt-flow', paint: { 'raster-opacity': 0.85 } }, 'route-case');
-  map.addLayer({ id: 'tt-inc', type: 'raster', source: 'tt-inc' }, 'route-case');
+  map.addLayer({ id: 'tt-flow', type: 'raster', source: 'tt-flow', paint: { 'raster-opacity': 0.85 } }, 'alts-case');
+  map.addLayer({ id: 'tt-inc', type: 'raster', source: 'tt-inc' }, 'alts-case');
 }
 function drawRoute() {
   const src = map && map.getSource('route'); if (!src) return;
@@ -206,16 +208,25 @@ function remember(d) {
 }
 
 /* ---------- Routing ---------- */
-async function getRoute(from, to) {
-  if (S.key) { try { return await routeTT(from, to); } catch (e) { console.warn(e); toast('TomTom gerade nicht erreichbar, nehme Route ohne Verkehr'); } }
-  return routeOSRM(from, to);
+async function getRoutes(from, to, alt) {
+  if (S.key) { try { return await routeTT(from, to, alt); } catch (e) { console.warn(e); toast('TomTom gerade nicht erreichbar, nehme Route ohne Verkehr'); } }
+  return routeOSRM(from, to, alt);
+}
+const getRoute = async (from, to) => (await getRoutes(from, to, false))[0];
+function viaName(r) {
+  const len = {};
+  r.steps.forEach((st, k) => { const nx = r.steps[k + 1]; if (!st.street || !nx) return; len[st.street] = (len[st.street] || 0) + r.cum[nx.i] - r.cum[st.i]; });
+  const top = Object.entries(len).sort((a, b) => b[1] - a[1]).slice(0, 2).map(e => e[0]);
+  return top.join(', ');
 }
 const TTA = { STRAIGHT: 0, KEEP_RIGHT: 30, BEAR_RIGHT: 45, TURN_RIGHT: 90, SHARP_RIGHT: 135, KEEP_LEFT: -30, BEAR_LEFT: -45, TURN_LEFT: -90, SHARP_LEFT: -135, MAKE_UTURN: 180, TRY_MAKE_UTURN: 180, MOTORWAY_EXIT_RIGHT: 30, MOTORWAY_EXIT_LEFT: -30, TAKE_EXIT: 30 };
 function ttIcon(m) { if (/^(ARRIVE|WAYPOINT)/.test(m)) return 'arr'; if (m === 'DEPART') return 'dep'; if (/^ROUNDABOUT/.test(m)) return 'rb'; return TTA[m] ?? 0; }
-async function routeTT(f, t) {
-  const u = `https://api.tomtom.com/routing/1/calculateRoute/${f[1]},${f[0]}:${t[1]},${t[0]}/json?key=${encodeURIComponent(S.key)}&traffic=true&travelMode=car&routeType=fastest&instructionsType=text&language=de-DE&sectionType=traffic${S.avoidMw ? '&avoid=motorways' : ''}`;
+async function routeTT(f, t, alt) {
+  const u = `https://api.tomtom.com/routing/1/calculateRoute/${f[1]},${f[0]}:${t[1]},${t[0]}/json?key=${encodeURIComponent(S.key)}&traffic=true&travelMode=car&routeType=fastest&instructionsType=text&language=de-DE&sectionType=traffic${S.avoidMw ? '&avoid=motorways' : ''}${alt ? '&maxAlternatives=2' : ''}`;
   const res = await fetch(u); if (!res.ok) throw new Error('TomTom ' + res.status);
-  const rt = (await res.json()).routes[0];
+  return (await res.json()).routes.map(ttParse);
+}
+function ttParse(rt) {
   const coords = rt.legs.flatMap(l => l.points.map(p => [p.longitude, p.latitude]));
   const steps = (rt.guidance && rt.guidance.instructions || []).map(x => {
     const m = ttIcon(x.maneuver || '');
@@ -246,13 +257,16 @@ function osrmText(st) {
     default: return { text: d[0] + on, m: d[1], street: nm };
   }
 }
-async function routeOSRM(f, t) {
-  const base = `https://router.project-osrm.org/route/v1/driving/${f[0]},${f[1]};${t[0]},${t[1]}?overview=full&geometries=geojson&steps=true`;
+async function routeOSRM(f, t, alt) {
+  const base = `https://router.project-osrm.org/route/v1/driving/${f[0]},${f[1]};${t[0]},${t[1]}?overview=full&geometries=geojson&steps=true${alt ? '&alternatives=2' : ''}`;
   let res = await fetch(base + (S.avoidMw ? '&exclude=motorway' : ''));
   if (!res.ok && S.avoidMw) res = await fetch(base);
   if (!res.ok) throw new Error('Route ' + res.status);
   const j = await res.json(); if (j.code !== 'Ok') throw new Error(j.message || j.code);
-  const rt = j.routes[0], coords = rt.geometry.coordinates, steps = []; let k = 0;
+  return j.routes.map(osrmParse);
+}
+function osrmParse(rt) {
+  const coords = rt.geometry.coordinates, steps = []; let k = 0;
   for (const st of rt.legs[0].steps) {
     const loc = st.maneuver.location; let bi = k, bd = 1e12;
     for (let i = k; i < coords.length; i++) { const d = dist(coords[i], loc); if (d < bd) { bd = d; bi = i; } if (d < 1) break; }
@@ -339,19 +353,33 @@ async function chooseDest(d) {
   destMarker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(d.p).addTo(map);
   const from = me ? me.p : map.getCenter().toArray();
   if (!me) toast('Noch kein GPS, Route startet in der Kartenmitte');
-  $('#pName').textContent = d.name; $('#pTime').textContent = 'Route wird berechnet …'; $('#pDist').textContent = ''; $('#pEta').textContent = ''; $('#pDelay').hidden = true;
-  setPanel('preview');
+  $('#pName').textContent = d.name; $('#pRoutes').innerHTML = '<div class="hint">Routen werden berechnet …</div>';
+  routes = []; drawAlts(); setPanel('preview');
   try {
-    const r = await getRoute(from, d.p); if (dest !== d) return;
-    setRoute(r);
-    $('#pTime').textContent = fmtDur(r.time); $('#pDist').textContent = fmtD(r.len); $('#pEta').textContent = 'Ankunft ' + fmtClock(new Date(Date.now() + r.time * 1000));
-    if (r.delay > 60) { $('#pDelay').hidden = false; $('#pDelay').textContent = `Davon ${fmtDur(r.delay)} durch Verkehr`; }
+    const rs = (await getRoutes(from, d.p, true)).sort((a, b) => a.time - b.time); if (dest !== d) return;
+    routes = rs; rs.forEach(r => r.via = viaName(r));
+    pickRoute(0);
     follow = false; document.body.classList.remove('follow');
-    const b = r.coords.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(r.coords[0], r.coords[0]));
+    const all = rs.flatMap(r => r.coords);
+    const b = all.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(all[0], all[0]));
     map.fitBounds(b, { padding: { top: 90, bottom: $('#sheet').offsetHeight + 30, left: 40, right: 80 }, bearing: 0, pitch: 0, duration: 800 });
   } catch (e) {
-    console.warn(e); $('#pTime').textContent = 'Keine Route gefunden'; $('#pDist').textContent = navigator.onLine ? '' : 'Offline: Routen brauchen Internet';
+    console.warn(e); $('#pRoutes').innerHTML = `<div class="hint">Keine Route gefunden.${navigator.onLine ? '' : ' Offline: Routen brauchen Internet.'}</div>`;
   }
+}
+let routes = [];
+function pickRoute(k) {
+  if (!routes[k]) return;
+  setRoute(routes[k]); drawAlts();
+  const best = routes[0].time;
+  $('#pRoutes').innerHTML = routes.map((r, i) => {
+    const extra = i === 0 ? 'Schnellste' : `+${fmtDur(r.time - best)}`;
+    return `<button class="rt${r === route ? ' on' : ''}" data-k="${i}"><span class="rtT">${esc(fmtDur(r.time))}</span><span class="rtM">${esc(fmtD(r.len))} · Ankunft ${esc(fmtClock(new Date(Date.now() + r.time * 1000)))}${r.via ? ' · über ' + esc(r.via) : ''}</span><span class="rtX${i === 0 ? ' best' : ''}">${esc(extra)}</span>${r.delay > 60 ? `<span class="rtD">${esc(fmtDur(r.delay))} Stau</span>` : ''}</button>`;
+  }).join('');
+}
+function drawAlts() {
+  const src = map && map.getSource('alts'); if (!src) return;
+  src.setData(nav ? empty : { type: 'FeatureCollection', features: routes.map((r, i) => r === route ? null : { type: 'Feature', properties: { k: i }, geometry: { type: 'LineString', coordinates: r.coords } }).filter(Boolean) });
 }
 function setRoute(r) {
   route = r; lastIdx = 0; stepIdx = 0; announced = {}; offCount = 0; jamWarned.clear();
@@ -361,14 +389,14 @@ function setPanel(which) {
   for (const id of ['idle', 'preview', 'navInfo']) $('#' + id).hidden = id !== which;
 }
 function cancelDest() {
-  dest = null; route = null; drawRoute(); if (destMarker) destMarker.remove(); destMarker = null; setPanel('idle'); $('#q').value = '';
+  dest = null; route = null; routes = []; drawRoute(); drawAlts(); if (destMarker) destMarker.remove(); destMarker = null; setPanel('idle'); $('#q').value = '';
   recenter();
 }
 
 /* ---------- Navigation ---------- */
 async function startNav(simulate) {
   if (!route) return;
-  unlockAudio(); nav = true; document.body.classList.add('nav'); setPanel('navInfo'); $('#banner').hidden = false; $('#speed').hidden = false;
+  unlockAudio(); nav = true; drawAlts(); document.body.classList.add('nav'); setPanel('navInfo'); $('#banner').hidden = false; $('#speed').hidden = false;
   warned.clear(); quietStart = false;
   try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
   map.setPadding({ top: Math.round(window.innerHeight * 0.4), bottom: $('#sheet').offsetHeight, left: 0, right: 0 });
@@ -401,7 +429,7 @@ async function reroute() {
 async function trafficCheck(remain) {
   if (busy || !S.key || sim || !dest || !me) return; busy = true; lastTrafficCheck = Date.now();
   try {
-    const r = await routeTT(me.p, dest.p);
+    const r = (await routeTT(me.p, dest.p, false))[0];
     if (nav) {
       const saved = remain - r.time;
       setRoute(r); quietStart = true;
@@ -635,6 +663,10 @@ function init() {
     if (curStyle === 'night' && !darkFailed && u.includes('/styles/dark')) { darkFailed = true; curStyle = null; applyTheme(); }
   });
   map.on('load', applyTheme);
+  map.on('click', 'alts-case', e => { const f = e.features && e.features[0]; if (f && !nav) pickRoute(+f.properties.k); });
+  map.on('mouseenter', 'alts-case', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'alts-case', () => map.getCanvas().style.cursor = '');
+  $('#pRoutes').onclick = e => { const b = e.target.closest('button'); if (b) pickRoute(+b.dataset.k); };
   map.on('dragstart', () => { follow = false; document.body.classList.remove('follow'); });
   map.on('contextmenu', async e => {
     if (nav) return;

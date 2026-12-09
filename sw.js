@@ -1,6 +1,6 @@
 /* Service Worker: App offline, Kartenteile aus dem Cache */
-const SHELL = 'navi-shell-v4';
-const FILES = ['./', 'index.html', 'app.js?v=4', 'style.css?v=4', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
+const SHELL = 'navi-shell-v5';
+const FILES = ['./', 'index.html', 'app.js?v=5', 'style.css?v=5', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css', 'https://unpkg.com/qrcode-generator@1.4.4/qrcode.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('navi-shell') && k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
