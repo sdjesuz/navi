@@ -1,6 +1,6 @@
 /* Service Worker: App offline, Kartenteile aus dem Cache */
-const SHELL = 'navi-shell-v1';
-const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
+const SHELL = 'navi-shell-v2';
+const FILES = ['./', 'index.html', 'app.js?v=2', 'style.css?v=2', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
   'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('navi-shell') && k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -11,9 +11,9 @@ async function cacheFirst(req, name) {
   if (res.ok) { const c = await caches.open(name); c.put(req, res.clone()); }
   return res;
 }
-async function networkFirst(req, name) {
+async function networkFirst(req, name, fresh) {
   try {
-    const res = await fetch(req);
+    const res = await fetch(req, fresh ? { cache: 'no-cache' } : undefined);
     if (res.ok) { const c = await caches.open(name); c.put(req, res.clone()); }
     return res;
   } catch (e) { const hit = await caches.match(req); if (hit) return hit; throw e; }
@@ -28,5 +28,5 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (u.hostname === 'unpkg.com') { e.respondWith(cacheFirst(req, SHELL)); return; }
-  if (u.origin === self.location.origin) { e.respondWith(networkFirst(req, SHELL)); return; }
+  if (u.origin === self.location.origin) { e.respondWith(networkFirst(req, SHELL, true)); return; }
 });
