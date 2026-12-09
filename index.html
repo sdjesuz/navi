@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div id="map"></div>
@@ -25,6 +25,7 @@
     <div id="bText"></div>
   </div>
   <div id="bNext" hidden></div>
+  <div id="lanes" hidden></div>
 </div>
 
 <!-- Warnungen (Blitzer, Stau) -->
@@ -50,6 +51,9 @@
   <button id="btnTraffic" class="fab" aria-label="Verkehr anzeigen" title="Verkehr">
     <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="7" r="2" fill="#e53935"/><circle cx="12" cy="12" r="2" fill="#fbc02d"/><circle cx="12" cy="17" r="2" fill="#43a047"/></svg>
   </button>
+  <button id="btnPoi" class="fab" aria-label="Tankstellen und Raststätten" title="Tanken und Rasten">
+    <svg viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16z" fill="currentColor"/><rect x="6.5" y="5.5" width="6" height="5" rx="1" fill="#0f1720"/><path d="M15 9h2l2 2v7a1.5 1.5 0 0 0 3 0V9l-3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+  </button>
   <button id="btnCenter" class="fab" aria-label="Auf mich zentrieren" title="Zentrieren">
     <svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg>
   </button>
@@ -57,6 +61,7 @@
 
 <!-- Tempo -->
 <div id="speed" hidden><b>0</b><span>km/h</span></div>
+<div id="limit" hidden><b>50</b></div>
 
 <!-- Unteres Panel -->
 <div id="sheet">
@@ -66,11 +71,13 @@
   </div>
   <div id="preview" hidden>
     <div class="destName" id="pName"></div>
+    <div id="pStops"></div>
     <div id="pRoutes"></div>
     <div class="row">
       <button id="btnStart" class="primary">Los geht's</button>
       <button id="btnSim" class="ghost">Probefahrt</button>
-      <button id="btnHome" class="ghost small" title="Als Zuhause speichern">Als Zuhause</button>
+      <button id="btnAddStop" class="ghost small">+ Stopp</button>
+      <button id="btnFav" class="ghost small">★ Speichern</button>
       <button id="btnCancel" class="ghost small" aria-label="Abbrechen">✕</button>
     </div>
   </div>
@@ -79,6 +86,7 @@
       <div><b id="nEta">--:--</b><span>Ankunft</span></div>
       <div><b id="nLeft">--</b><span>Restzeit</span></div>
       <div><b id="nDist">--</b><span>Strecke</span></div>
+      <button id="btnVoice" class="iconBtn round mic" aria-label="Sprachbefehl" hidden><svg viewBox="0 0 24 24"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
       <button id="btnMute" class="iconBtn round" aria-label="Ton aus"></button>
       <button id="btnStop" class="stop">Ende</button>
     </div>
@@ -94,6 +102,7 @@
       <h3>Ansagen</h3>
       <label class="sw"><input type="checkbox" id="sVoice"><span>Sprachansagen</span></label>
       <label class="sw"><input type="checkbox" id="sCams"><span>Blitzer-Warnungen</span></label>
+      <label class="sw"><input type="checkbox" id="sLimit"><span>Warnton bei zu schnell</span></label>
       <button id="btnTestVoice" class="ghost">Ansage testen</button>
     </section>
 
@@ -132,6 +141,16 @@
     </section>
 
     <section>
+      <h3>Favoriten</h3>
+      <div id="favList"></div>
+    </section>
+
+    <section>
+      <h3>Sprachbefehle</h3>
+      <p class="hint">Mikrofon-Knopf tippen und sprechen, zum Beispiel: „Nach Hause“, „Zur Arbeit“, „Fahre nach Graz“, „Nächste Tankstelle“, „Raststätte“, „Zwischenstopp bei Billa“, „Wann bin ich da?“, „Ton aus“, „Navigation beenden“.</p>
+    </section>
+
+    <section>
       <h3>Zuhause und Verlauf</h3>
       <div class="row"><button id="btnClearHist" class="ghost">Verlauf löschen</button><button id="btnClearHome" class="ghost">Zuhause löschen</button></div>
     </section>
@@ -141,6 +160,24 @@
 </div>
 
 <div id="toast" hidden></div>
+
+<div id="favDlg" hidden>
+  <div class="panel">
+    <h2>Ziel speichern als</h2>
+    <div class="row"><button class="primary" data-l="Zuhause">Zuhause</button><button class="primary" data-l="Arbeit">Arbeit</button></div>
+    <input id="favName" type="text" placeholder="Eigener Name, z. B. Mama" maxlength="30">
+    <div class="row"><button id="favSave" class="primary">Speichern</button><button id="favCancel" class="ghost">Abbrechen</button></div>
+  </div>
+</div>
+
+<div id="poi" hidden>
+  <div class="panel">
+    <header><div class="seg" id="poiTabs"><button data-k="fuel">Tankstellen</button><button data-k="rest">Raststätten</button></div><button id="poiClose" class="iconBtn" aria-label="Schließen">✕</button></header>
+    <div class="seg" id="poiFuel"><button data-f="DIE">Diesel</button><button data-f="SUP">Super</button><button data-f="GAS">Erdgas</button></div>
+    <div id="poiList"></div>
+    <p class="hint small">Spritpreise in Österreich von E-Control, ohne Gewähr. Während der Navigation werden nur Stationen entlang der Route gezeigt.</p>
+  </div>
+</div>
 
 <div id="dlg" hidden>
   <div class="panel">
@@ -152,6 +189,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
