@@ -144,7 +144,7 @@ function addLayers() {
   map.addLayer({ id: 'cams', type: 'circle', source: 'cams', paint: { 'circle-radius': w(4, 11), 'circle-color': '#e53935', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
   drawRoute(); drawAlts(); drawCams(); applyTraffic(); applyMapType();
 }
-const BM = (layer, ext) => [1, 2, 3, 4].map(n => `https://maps${n}.wien.gv.at/basemap/${layer}/normal/google3857/{z}/{y}/{x}.${ext}`);
+const BM = (layer, ext) => [`https://mapsneu.wien.gv.at/basemap/${layer}/normal/google3857/{z}/{y}/{x}.${ext}`];
 const AT_BOUNDS = [9.3, 46.3, 17.3, 49.1];
 function applyMapType() {
   if (!map.getLayer('alts-case')) return;
