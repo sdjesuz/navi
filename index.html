@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div id="map"></div>
@@ -124,6 +124,15 @@
     </section>
 
     <section>
+      <h3>Auf anderes Gerät übertragen</h3>
+      <p class="hint">Überträgt Einstellungen, TomTom-Schlüssel, Zuhause und Verlauf. Den QR-Code mit der Kamera des anderen Handys scannen, oder den Text kopieren und dort einfügen.</p>
+      <div class="row"><button id="btnExport" class="primary">QR-Code zeigen</button><button id="btnCopy" class="ghost">Text kopieren</button></div>
+      <div id="qrBox" hidden><div id="qr"></div><p class="hint">Enthält deinen TomTom-Schlüssel, also nur dir selbst zeigen.</p></div>
+      <textarea id="impText" rows="3" placeholder="Übertragungs-Text hier einfügen"></textarea>
+      <div class="row"><button id="btnImport" class="ghost">Einfügen übernehmen</button></div>
+    </section>
+
+    <section>
       <h3>Zuhause und Verlauf</h3>
       <div class="row"><button id="btnClearHist" class="ghost">Verlauf löschen</button><button id="btnClearHome" class="ghost">Zuhause löschen</button></div>
     </section>
@@ -134,7 +143,16 @@
 
 <div id="toast" hidden></div>
 
+<div id="dlg" hidden>
+  <div class="panel">
+    <h2>Daten übernehmen?</h2>
+    <p id="dlgText"></p>
+    <div class="row"><button id="dlgYes" class="primary">Übernehmen</button><button id="dlgNo" class="ghost">Abbrechen</button></div>
+  </div>
+</div>
+
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="app.js?v=2"></script>
+<script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

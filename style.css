@@ -124,3 +124,11 @@ section{border-top:1px solid #ffffff14;padding-bottom:8px}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media (min-width:700px){#top,#banner,#alerts{max-width:460px}#sheet{left:10px;right:auto;width:460px;border-radius:22px;bottom:10px}}
+
+#qrBox{margin-top:12px;text-align:center}
+#qr{display:inline-block;background:#fff;padding:14px;border-radius:14px;line-height:0}
+#qr img,#qr svg{width:min(78vw,320px);height:auto;image-rendering:pixelated}
+#impText{width:100%;margin-top:12px;font-size:16px;padding:12px;border-radius:12px;border:1px solid #ffffff22;background:var(--panel2);color:var(--ink);resize:vertical}
+#dlg{position:fixed;inset:0;z-index:40;background:#000b;display:grid;place-items:center;padding:20px}
+#dlg .panel{background:var(--panel);border-radius:20px;padding:20px;max-width:420px;width:100%}
+#dlg h2{margin:0 0 8px;font-size:22px}

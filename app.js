@@ -565,6 +565,66 @@ async function saveKey() {
   } catch (e) { st.innerHTML = '<span class="bad">Test nicht möglich, bist du online?</span>'; }
 }
 
+/* ---------- Übertragen auf anderes Gerät ---------- */
+const r5 = p => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5];
+const slim = d => d && { name: d.name, sub: d.sub || '', p: r5(d.p) };
+function exportCode() {
+  const data = { v: 1, s: { key: S.key, voice: S.voice, cams: S.cams, night: S.night, avoidMw: S.avoidMw, traffic: S.traffic },
+    h: slim(LS.get('home', null)), r: LS.get('recent', []).slice(0, 5).map(slim) };
+  const b = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  return b.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+const exportLink = () => location.origin + location.pathname + '#import-' + exportCode();
+function parseCode(txt) {
+  let c = String(txt || '').trim(); const i = c.indexOf('#import-'); if (i >= 0) c = c.slice(i + 8);
+  c = c.replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/'); while (c.length % 4) c += '=';
+  const d = JSON.parse(decodeURIComponent(escape(atob(c))));
+  if (!d || d.v !== 1 || typeof d.s !== 'object') throw new Error('format');
+  return d;
+}
+function askImport(d) {
+  const parts = [];
+  if (d.s.key) parts.push('TomTom-Schlüssel');
+  if (d.h) parts.push('Zuhause: ' + d.h.name);
+  if (d.r && d.r.length) parts.push(d.r.length + ' Ziele im Verlauf');
+  parts.push('Einstellungen');
+  $('#dlgText').textContent = 'Folgendes wird auf diesem Gerät gespeichert: ' + parts.join(', ') + '. Bisherige Werte werden ersetzt.';
+  $('#dlg').hidden = false;
+  $('#dlgNo').onclick = () => { $('#dlg').hidden = true; };
+  $('#dlgYes').onclick = () => {
+    $('#dlg').hidden = true;
+    const ok = (v, t) => typeof v === t;
+    if (ok(d.s.key, 'string')) S.key = d.s.key.slice(0, 200);
+    for (const k of ['voice', 'cams', 'avoidMw', 'traffic']) if (ok(d.s[k], 'boolean')) S[k] = d.s[k];
+    if (['auto', 'day', 'night'].includes(d.s.night)) S.night = d.s.night;
+    saveS();
+    const okD = x => x && typeof x.name === 'string' && Array.isArray(x.p) && x.p.length === 2 && x.p.every(Number.isFinite);
+    if (okD(d.h)) LS.set('home', { name: d.h.name, sub: String(d.h.sub || ''), p: d.h.p });
+    if (Array.isArray(d.r)) { const old = LS.get('recent', []); const add = d.r.filter(okD).map(x => ({ name: x.name, sub: String(x.sub || ''), p: x.p })); LS.set('recent', add.concat(old.filter(o => !add.some(a => dist(a.p, o.p) < 30))).slice(0, 10)); }
+    renderQuick(); applyTraffic(); applyTheme(); drawCams();
+    if (!$('#settings').hidden) openSettings();
+    toast('Daten übernommen');
+  };
+}
+function showQR() {
+  const box = $('#qrBox'), link = exportLink();
+  if (!window.qrcode) { toast('QR-Code braucht einmal Internet. Nimm sonst „Text kopieren“.', 4000); return; }
+  const q = qrcode(0, 'L'); q.addData(link); q.make();
+  $('#qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0 });
+  box.hidden = false;
+  $('#btnExport').textContent = 'QR-Code ausblenden';
+  $('#btnExport').onclick = () => { box.hidden = true; $('#qr').innerHTML = ''; $('#btnExport').textContent = 'QR-Code zeigen'; $('#btnExport').onclick = showQR; };
+}
+async function copyCode() {
+  try { await navigator.clipboard.writeText(exportLink()); toast('Kopiert. Am anderen Gerät öffnen oder in Einstellungen einfügen.', 4000); }
+  catch (e) { $('#impText').value = exportLink(); $('#impText').select(); toast('Bitte den markierten Text selbst kopieren', 4000); }
+}
+function checkImportHash() {
+  if (!location.hash.startsWith('#import-')) return;
+  const h = location.hash; history.replaceState(null, '', location.pathname + location.search);
+  try { askImport(parseCode(h)); } catch (e) { toast('Übertragungs-Link ist unvollständig'); }
+}
+
 /* ---------- Start ---------- */
 function init() {
   map = new maplibregl.Map({ container: 'map', style: STYLES.day, center: LS.get('last', [16.37, 48.21]), zoom: 13, attributionControl: { compact: true }, maxPitch: 60 });
@@ -621,8 +681,9 @@ function init() {
   $('#btnTraffic').onclick = () => { if (!S.key) { toast('Für Stauinfo bitte zuerst den TomTom-Schlüssel in den Einstellungen eintragen', 4500); return; } S.traffic = !S.traffic; saveS(); applyTraffic(); };
 
   $('#btnSettings').onclick = openSettings;
-  $('#btnClose').onclick = () => $('#settings').hidden = true;
-  $('#settings').onclick = e => { if (e.target.id === 'settings') $('#settings').hidden = true; };
+  const closeSettings = () => { $('#settings').hidden = true; $('#qrBox').hidden = true; $('#qr').innerHTML = ''; $('#btnExport').textContent = 'QR-Code zeigen'; $('#btnExport').onclick = showQR; };
+  $('#btnClose').onclick = closeSettings;
+  $('#settings').onclick = e => { if (e.target.id === 'settings') closeSettings(); };
   $('#sVoice').onchange = e => { S.voice = e.target.checked; saveS(); muteIcon(); };
   $('#sCams').onchange = e => { S.cams = e.target.checked; saveS(); drawCams(); };
   $('#sAvoid').onchange = e => { S.avoidMw = e.target.checked; saveS(); };
@@ -636,7 +697,12 @@ function init() {
   document.addEventListener('visibilitychange', async () => { if (nav && document.visibilityState === 'visible' && 'wakeLock' in navigator) { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} } });
   document.addEventListener('pointerdown', unlockAudio, { once: true });
 
-  renderQuick(); startGPS();
+  $('#btnExport').onclick = showQR;
+  $('#btnCopy').onclick = copyCode;
+  $('#btnImport').onclick = () => { try { askImport(parseCode($('#impText').value)); $('#impText').value = ''; } catch (e) { toast('Der Text ist kein gültiger Übertragungs-Code'); } };
+  window.addEventListener('hashchange', checkImportHash);
+
+  renderQuick(); startGPS(); checkImportHash();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 if (window.maplibregl) init();
