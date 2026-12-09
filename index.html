@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f1720">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Navi</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+
+<!-- Abbiegehinweis oben -->
+<div id="banner" hidden>
+  <div id="bIcon"></div>
+  <div class="bTxt">
+    <div id="bDist"><b>--</b><span></span></div>
+    <div id="bText"></div>
+  </div>
+  <div id="bNext" hidden></div>
+</div>
+
+<!-- Warnungen (Blitzer, Stau) -->
+<div id="alerts"></div>
+
+<!-- Suche -->
+<div id="top">
+  <form id="searchForm" autocomplete="off">
+    <svg class="ico" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+    <input id="q" type="search" placeholder="Wohin?" enterkeyhint="search">
+    <button type="button" id="btnMic" class="iconBtn" aria-label="Ziel sprechen" hidden>
+      <svg viewBox="0 0 24 24"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" id="btnSettings" class="iconBtn" aria-label="Einstellungen">
+      <svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.4 4.6l1.9 1.5-1.9 3.3-2.3-.8a7.6 7.6 0 0 1-1.9 1.1l-.4 2.4h-3.8l-.4-2.4a7.6 7.6 0 0 1-1.9-1.1l-2.3.8-1.9-3.3 1.9-1.5a7.7 7.7 0 0 1 0-2.2L1.4 9.4l1.9-3.3 2.3.8a7.6 7.6 0 0 1 1.9-1.1L7.9 3.4h3.8l.4 2.4a7.6 7.6 0 0 1 1.9 1.1l2.3-.8 1.9 3.3-1.9 1.5a7.7 7.7 0 0 1 0 2.2z" fill="currentColor"/></svg>
+    </button>
+  </form>
+  <div id="results" hidden></div>
+</div>
+
+<!-- Kartenknöpfe rechts -->
+<div id="fabs">
+  <button id="btnTraffic" class="fab" aria-label="Verkehr anzeigen" title="Verkehr">
+    <svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="7" r="2" fill="#e53935"/><circle cx="12" cy="12" r="2" fill="#fbc02d"/><circle cx="12" cy="17" r="2" fill="#43a047"/></svg>
+  </button>
+  <button id="btnCenter" class="fab" aria-label="Auf mich zentrieren" title="Zentrieren">
+    <svg viewBox="0 0 24 24"><path d="M12 2l7 19-7-4-7 4z" fill="currentColor"/></svg>
+  </button>
+</div>
+
+<!-- Tempo -->
+<div id="speed" hidden><b>0</b><span>km/h</span></div>
+
+<!-- Unteres Panel -->
+<div id="sheet">
+  <div id="idle">
+    <div id="gpsState">GPS wird gesucht …</div>
+    <div id="quick"></div>
+  </div>
+  <div id="preview" hidden>
+    <div class="destName" id="pName"></div>
+    <div class="sum"><b id="pTime"></b><span id="pDist"></span><span id="pEta"></span></div>
+    <div id="pDelay" class="delay" hidden></div>
+    <div class="row">
+      <button id="btnStart" class="primary">Los geht's</button>
+      <button id="btnSim" class="ghost">Probefahrt</button>
+      <button id="btnHome" class="ghost small" title="Als Zuhause speichern">Als Zuhause</button>
+      <button id="btnCancel" class="ghost small" aria-label="Abbrechen">✕</button>
+    </div>
+  </div>
+  <div id="navInfo" hidden>
+    <div class="navRow">
+      <div><b id="nEta">--:--</b><span>Ankunft</span></div>
+      <div><b id="nLeft">--</b><span>Restzeit</span></div>
+      <div><b id="nDist">--</b><span>Strecke</span></div>
+      <button id="btnMute" class="iconBtn round" aria-label="Ton aus"></button>
+      <button id="btnStop" class="stop">Ende</button>
+    </div>
+  </div>
+</div>
+
+<!-- Einstellungen -->
+<div id="settings" hidden>
+  <div class="panel">
+    <header><h2>Einstellungen</h2><button id="btnClose" class="iconBtn" aria-label="Schließen">✕</button></header>
+
+    <section>
+      <h3>Ansagen</h3>
+      <label class="sw"><input type="checkbox" id="sVoice"><span>Sprachansagen</span></label>
+      <label class="sw"><input type="checkbox" id="sCams"><span>Blitzer-Warnungen</span></label>
+      <button id="btnTestVoice" class="ghost">Ansage testen</button>
+    </section>
+
+    <section>
+      <h3>Karte</h3>
+      <div class="seg" id="sNight">
+        <button data-v="auto">Automatisch</button><button data-v="day">Tag</button><button data-v="night">Nacht</button>
+      </div>
+      <label class="sw"><input type="checkbox" id="sAvoid"><span>Autobahnen meiden</span></label>
+    </section>
+
+    <section>
+      <h3>Stauinfo (TomTom)</h3>
+      <p class="hint">Mit einem kostenlosen TomTom-Schlüssel siehst du den Verkehr auf der Karte, wirst vor Staus gewarnt und die Route berücksichtigt den aktuellen Verkehr. Der Schlüssel bleibt nur auf diesem Handy.</p>
+      <input id="sKey" type="text" placeholder="TomTom API-Key einfügen" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <div class="row"><button id="btnKeySave" class="primary">Speichern und testen</button></div>
+      <div id="keyState" class="hint"></div>
+    </section>
+
+    <section>
+      <h3>Offline-Karten</h3>
+      <p class="hint">Speichert den Kartenausschnitt, den du gerade siehst, für Fahrten ohne Internet. Die Karte und deine Position gehen dann offline, neue Routen und Suche brauchen weiterhin Netz.</p>
+      <div id="offEst" class="hint"></div>
+      <div class="row"><button id="btnOffSave" class="primary">Diesen Ausschnitt speichern</button><button id="btnOffDel" class="ghost">Alle löschen</button></div>
+      <div id="offProg" hidden><div class="bar"><i></i></div><span></span></div>
+      <div id="offState" class="hint"></div>
+    </section>
+
+    <section>
+      <h3>Zuhause und Verlauf</h3>
+      <div class="row"><button id="btnClearHist" class="ghost">Verlauf löschen</button><button id="btnClearHome" class="ghost">Zuhause löschen</button></div>
+    </section>
+
+    <p class="hint small">Karte © OpenStreetMap-Mitwirkende, OpenFreeMap · Suche: Photon · Routen: OSRM oder TomTom · Blitzer aus OpenStreetMap, ohne Gewähr.</p>
+  </div>
+</div>
+
+<div id="toast" hidden></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

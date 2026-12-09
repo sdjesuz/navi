@@ -1,0 +1,125 @@
+/*
+VOICE: ruhig, groß, auf einen Blick lesbar – ein Armaturenbrett, kein Webseiten-Layout.
+IDEA: Fahrzeug-Cockpit über der Karte: Abbiegepfeil oben, Fahrdaten unten.
+PICTURE: die Karte selbst, randlos, mit blauer Route.
+COLOUR and TYPE: dunkles Panel #0f1720, Routenblau #2f86ff, Warnrot #e53935, Ampelgelb für Stau; Systemschrift, große Ziffern.
+LAYOUT: Karte füllt alles, Banner oben, Sheet unten, Knöpfe rechts; Daumenreichweite.
+*/
+:root{--panel:#0f1720;--panel2:#18222d;--ink:#f3f6f9;--mute:#9aa8b6;--blue:#2f86ff;--red:#e53935;--amber:#ffb300;--green:#2fbf71;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1117;color:var(--ink);
+  font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+#map{position:fixed;inset:0}
+#map.invert canvas{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
+.maplibregl-ctrl-attrib{font-size:11px}
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:calc(var(--sheetH,120px) + 4px)}
+
+/* Suche */
+#top{position:fixed;left:10px;right:10px;top:calc(var(--st) + 10px);z-index:5}
+#searchForm{display:flex;align-items:center;gap:6px;background:var(--panel);border-radius:16px;padding:6px 6px 6px 14px;box-shadow:0 6px 20px #0008}
+#searchForm .ico{width:22px;height:22px;color:var(--mute);flex:none}
+#q{flex:1;background:none;border:0;outline:0;color:var(--ink);font-size:18px;padding:10px 4px}
+#q::placeholder{color:var(--mute)}
+.iconBtn{width:48px;height:48px;border-radius:12px;background:var(--panel2);display:grid;place-items:center;flex:none}
+.iconBtn svg{width:24px;height:24px}
+.iconBtn.rec{background:var(--red);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.6}}
+#results{margin-top:8px;background:var(--panel);border-radius:16px;overflow:auto;max-height:60vh;box-shadow:0 6px 20px #0008}
+#results button{display:block;width:100%;text-align:left;padding:14px 16px;background:none;border-bottom:1px solid #ffffff12}
+#results button b{display:block;font-size:17px}
+#results button span{color:var(--mute);font-size:14px}
+#results .empty{padding:16px;color:var(--mute)}
+body.nav #top{display:none}
+
+/* Banner */
+#banner{position:fixed;left:10px;right:10px;top:calc(var(--st) + 10px);z-index:6;background:var(--green);color:#fff;
+  border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:14px;box-shadow:0 8px 24px #0009}
+#bIcon{width:72px;height:72px;flex:none}
+#bIcon svg{width:100%;height:100%}
+.bTxt{flex:1}
+#bDist b{font-size:44px;line-height:1;font-weight:800;letter-spacing:-1px}
+#bDist span{font-size:22px;font-weight:700;margin-left:4px}
+#bText{font-size:19px;font-weight:600;line-height:1.2;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#bNext{position:absolute;right:12px;bottom:-34px;background:#1f8f55;border-radius:0 0 12px 12px;padding:4px 10px;font-size:14px;display:flex;align-items:center;gap:6px}
+#bNext svg{width:22px;height:22px}
+
+/* Warnungen */
+#alerts{position:fixed;left:10px;right:10px;top:calc(var(--st) + 150px);z-index:6;display:grid;gap:8px;pointer-events:none}
+.alert{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:16px;background:var(--red);color:#fff;font-weight:700;font-size:20px;box-shadow:0 6px 20px #0009}
+.alert.jam{background:var(--amber);color:#1b1200}
+.alert svg{width:36px;height:36px;flex:none}
+.alert small{display:block;font-weight:500;font-size:15px;opacity:.9}
+
+/* Knöpfe */
+#fabs{position:fixed;right:10px;bottom:calc(var(--sheetH,120px) + 18px);z-index:4;display:grid;gap:10px}
+.fab{width:58px;height:58px;border-radius:50%;background:var(--panel);display:grid;place-items:center;box-shadow:0 6px 18px #0008}
+.fab svg{width:28px;height:28px}
+.fab.on{outline:3px solid var(--blue)}
+#btnCenter{color:var(--blue)}
+body.follow #btnCenter{display:none}
+#speed{position:fixed;left:10px;bottom:calc(var(--sheetH,120px) + 18px);z-index:4;width:86px;height:86px;border-radius:50%;background:var(--panel);
+  display:grid;place-content:center;text-align:center;box-shadow:0 6px 18px #0008;border:4px solid #ffffff22}
+#speed b{font-size:34px;line-height:1;font-weight:800}
+#speed span{font-size:12px;color:var(--mute)}
+#speed.fast{border-color:var(--red)}
+
+/* Sheet */
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--panel);border-radius:22px 22px 0 0;
+  padding:16px 16px calc(var(--sb) + 14px);box-shadow:0 -8px 24px #0008}
+#gpsState{color:var(--mute);font-size:15px;margin-bottom:10px}
+#quick{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+#quick button{flex:none;background:var(--panel2);border-radius:14px;padding:12px 16px;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:48px}
+#quick button.home{background:var(--blue);font-weight:700}
+.destName{font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sum{display:flex;align-items:baseline;gap:14px;margin:6px 0 4px;flex-wrap:wrap}
+.sum b{font-size:30px;color:var(--green)}
+.sum span{color:var(--mute);font-size:17px}
+.delay{color:var(--amber);font-weight:600;margin-bottom:6px}
+.row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.primary{background:var(--blue);color:#fff;border-radius:14px;padding:14px 22px;font-weight:700;font-size:18px;min-height:54px;flex:1}
+.ghost{background:var(--panel2);border-radius:14px;padding:12px 16px;min-height:54px}
+.ghost.small{padding:12px 14px}
+.navRow{display:flex;align-items:center;gap:12px}
+.navRow>div{flex:1;text-align:center}
+.navRow b{display:block;font-size:24px;font-weight:800}
+.navRow span{color:var(--mute);font-size:13px}
+.stop{background:var(--red);color:#fff;border-radius:14px;min-width:72px;min-height:54px;font-weight:700;font-size:17px}
+.round{border-radius:50%}
+
+/* Einstellungen */
+#settings{position:fixed;inset:0;z-index:20;background:#000a;display:flex;align-items:flex-end}
+#settings .panel{background:var(--panel);width:100%;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:6px 18px calc(var(--sb) + 24px)}
+#settings header{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--panel);padding:10px 0}
+#settings h2{margin:0;font-size:22px}
+#settings h3{margin:18px 0 8px;font-size:17px}
+section{border-top:1px solid #ffffff14;padding-bottom:8px}
+.hint{color:var(--mute);font-size:14px;margin:6px 0}
+.hint.small{font-size:12px;margin-top:20px}
+.sw{display:flex;align-items:center;justify-content:space-between;min-height:52px;font-size:17px}
+.sw input{appearance:none;width:54px;height:32px;border-radius:16px;background:#34414e;position:relative;order:2;transition:.2s}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:.2s}
+.sw input:checked{background:var(--green)}
+.sw input:checked::after{left:25px}
+.seg{display:flex;background:var(--panel2);border-radius:14px;padding:4px}
+.seg button{flex:1;min-height:46px;border-radius:10px;background:none}
+.seg button.on{background:var(--blue);font-weight:700}
+#sKey{width:100%;font-size:16px;padding:14px;border-radius:12px;border:1px solid #ffffff22;background:var(--panel2);color:var(--ink)}
+#offProg{margin-top:10px}
+.bar{height:10px;border-radius:5px;background:var(--panel2);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
+#offProg span{font-size:14px;color:var(--mute)}
+.ok{color:var(--green)}.bad{color:#ff6b6b}
+
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sheetH,120px) + 120px);z-index:30;background:#000d;color:#fff;
+  padding:12px 18px;border-radius:14px;font-size:16px;max-width:90vw;text-align:center}
+
+/* Positionspfeil */
+.me{width:44px;height:44px;display:grid;place-items:center}
+.me svg{width:44px;height:44px;filter:drop-shadow(0 2px 4px #0008);transition:transform .4s}
+.me.noHead svg{transform:none!important}
+.dest{width:34px;height:44px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (min-width:700px){#top,#banner,#alerts{max-width:460px}#sheet{left:10px;right:auto;width:460px;border-radius:22px;bottom:10px}}
