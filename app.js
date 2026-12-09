@@ -354,9 +354,23 @@ async function camsForRoute(r) {
     for (; i < r.coords.length; i++) { const [x, y] = r.coords[i]; w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); if (r.cum[i] - r.cum[start] > 15000) break; }
     boxes.push(`${(s - .001).toFixed(5)},${(w - .0015).toFixed(5)},${(n + .001).toFixed(5)},${(e + .0015).toFixed(5)}`); start = i;
   }
-  const els = await overpass(`[out:json][timeout:25];(${boxes.map(b => `node["highway"="speed_camera"](${b});`).join('')});out body;`);
-  if (!els || r !== route) return;
+  const all = await overpass(`[out:json][timeout:25];(${boxes.map(b => `node["highway"="speed_camera"](${b});rel["enforcement"~"^(average_speed|section_control)$"](${b});`).join('')});out body;>;out skel qt;`);
+  if (!all || r !== route) return;
+  const nodes = new Map(all.filter(e => e.type === 'node').map(e => [e.id, e]));
+  const rels = all.filter(e => e.type === 'relation');
+  const els = all.filter(e => e.type === 'node' && e.tags && e.tags.highway === 'speed_camera');
   addCams(els);
+  r.sc = [];
+  for (const x of rels) {
+    const ms = (x.members || []).filter(m => m.type === 'node' && nodes.has(m.ref));
+    const fm = ms.find(m => m.role === 'from') || ms.find(m => m.role === 'device') || ms[0], tm = ms.find(m => m.role === 'to') || ms[ms.length - 1];
+    if (!fm || !tm || fm === tm) continue;
+    const pf = [nodes.get(fm.ref).lon, nodes.get(fm.ref).lat], pt = [nodes.get(tm.ref).lon, nodes.get(tm.ref).lat];
+    const A = locate(r, pf, 0, true), B = locate(r, pt, 0, true);
+    if (A.d > 80 || B.d > 80 || B.s - A.s < 300) continue;
+    r.sc.push({ id: x.id, a: A.s, b: B.s, max: parseMax(x.tags && x.tags.maxspeed) || null, name: (x.tags && x.tags.name) || '' });
+  }
+  r.sc.sort((p, q) => p.a - q.a);
   r.cams = els.map(e => { const p = [e.lon, e.lat], L = locate(r, p, 0, true); return { id: e.id, p, s: L.s, d: L.d, max: (e.tags && e.tags.maxspeed) || '' }; })
     .filter(c => c.d < 50).sort((a, b) => a.s - b.s);
 }
@@ -386,6 +400,24 @@ function checkCams(s) {
     alertsOn.cam = { icon: CAM_SVG, title: `Blitzer in ${fmtD(hit.d)}`, sub: hit.c.max ? `Erlaubt: ${hit.c.max} km/h` : 'Tempo prüfen' };
     if (!warned.has(hit.c.id)) { warned.add(hit.c.id); beep(2); say('Achtung, Blitzer' + (hit.c.max ? `, ${hit.c.max}` : '')); }
   } else delete alertsOn.cam;
+}
+let scIn = null;
+function checkSection(s) {
+  delete alertsOn.sc;
+  if (!nav || !route || !route.sc || !route.sc.length) return;
+  const x = route.sc.find(z => s < z.b && s > z.a - 1000);
+  if (!x) { if (scIn) { scIn = null; } return; }
+  const lim = x.max ? `erlaubt ${x.max} km/h` : 'Tempolimit beachten';
+  if (s < x.a) {
+    alertsOn.sc = { icon: CAM_SVG, title: `Section Control in ${fmtD(x.a - s)}`, sub: lim };
+    if (!warned.has('sc' + x.id)) { warned.add('sc' + x.id); beep(2); say(`Achtung, Section Control ${spokenDist(x.a - s).toLowerCase()}` + (x.max ? `, erlaubt ${x.max}` : '')); }
+    return;
+  }
+  if (!scIn || scIn.id !== x.id) { scIn = { id: x.id, s0: s, t0: Date.now() }; say('Beginn Section Control' + (x.max ? `, erlaubt ${x.max}` : '')); }
+  const dt = (Date.now() - scIn.t0) / 1000, avg = dt > 5 ? Math.round((s - scIn.s0) / dt * 3.6) : null;
+  const over = x.max && avg && avg > x.max;
+  alertsOn.sc = { cls: over ? '' : 'sc', icon: CAM_SVG, title: `Section Control, noch ${fmtD(x.b - s)}`, sub: (avg ? `Ø ${avg} km/h · ` : '') + lim };
+  if (x.b - s < 60 && !warned.has('sce' + x.id)) { warned.add('sce' + x.id); say('Ende Section Control' + (avg ? `, Durchschnitt ${avg}` : '')); }
 }
 function checkJams(s) {
   delete alertsOn.jam;
@@ -543,7 +575,7 @@ function progress() {
       say(t); announced[stepIdx] = 2;
     }
   }
-  checkCams(s); checkJams(s); showAlerts();
+  checkCams(s); checkJams(s); checkSection(s); showAlerts();
   if (remain < 25 || (st.m === 'arr' && d < 20)) { if ((announced[stepIdx] || 0) < 2) say('Sie haben Ihr Ziel erreicht'); stopNav(true); return; }
   if (S.key && Date.now() - lastTrafficCheck > 240000) trafficCheck(tLeft);
 }
