@@ -128,6 +128,8 @@ function applyTheme() {
   const night = isNight();
   const want = night && !darkFailed ? 'night' : 'day';
   $('#map').classList.toggle('invert', night && darkFailed);
+  document.body.classList.toggle('light', !night);
+  const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.setAttribute('content', night ? '#0f1720' : '#ffffff');
   if (curStyle !== want) { curStyle = want; map.setStyle(STYLES[want], { diff: false }); }
 }
 const empty = { type: 'FeatureCollection', features: [] };
