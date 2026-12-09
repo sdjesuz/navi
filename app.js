@@ -6,7 +6,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('navi.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('navi.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true }, LS.get('settings', {}));
+const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
 const saveS = () => LS.set('settings', S);
 const STYLES = { day: 'https://tiles.openfreemap.org/styles/liberty', night: 'https://tiles.openfreemap.org/styles/dark' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -142,7 +142,33 @@ function addLayers() {
   map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#2f86ff', 'line-width': w(4, 13) } });
   map.addLayer({ id: 'jams', type: 'line', source: 'jams', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['match', ['get', 'cat'], 'ROAD_CLOSURE', '#222', 'ROAD_WORK', '#ff9800', '#e53935'], 'line-width': w(4, 13) } });
   map.addLayer({ id: 'cams', type: 'circle', source: 'cams', paint: { 'circle-radius': w(4, 11), 'circle-color': '#e53935', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
-  drawRoute(); drawAlts(); drawCams(); applyTraffic();
+  drawRoute(); drawAlts(); drawCams(); applyTraffic(); applyMapType();
+}
+const BM = (layer, ext) => [1, 2, 3, 4].map(n => `https://maps${n}.wien.gv.at/basemap/${layer}/normal/google3857/{z}/{y}/{x}.${ext}`);
+const AT_BOUNDS = [9.3, 46.3, 17.3, 49.1];
+function applyMapType() {
+  if (!map.getLayer('alts-case')) return;
+  for (const id of ['b3d', 'satlbl', 'sat']) { if (map.getLayer(id)) map.removeLayer(id); }
+  for (const id of ['satlbl', 'sat']) { if (map.getSource(id)) map.removeSource(id); }
+  const sat = S.mapType === 'sat';
+  if (sat) {
+    map.addSource('sat', { type: 'raster', tileSize: 256, maxzoom: 19, bounds: AT_BOUNDS, tiles: BM('bmaporthofoto30cm', 'jpeg'), attribution: 'Luftbild © basemap.at' });
+    map.addLayer({ id: 'sat', type: 'raster', source: 'sat' }, map.getLayer('tt-flow') ? 'tt-flow' : 'alts-case');
+    if (S.hybrid) {
+      map.addSource('satlbl', { type: 'raster', tileSize: 256, maxzoom: 19, bounds: AT_BOUNDS, tiles: BM('bmapoverlay', 'png') });
+      map.addLayer({ id: 'satlbl', type: 'raster', source: 'satlbl' }, map.getLayer('tt-flow') ? 'tt-flow' : 'alts-case');
+    }
+  }
+  // 3D-Gebäude: eingebaute Ebenen nutzen, sonst eigene anlegen
+  const own = map.getStyle().layers.filter(l => l.type === 'fill-extrusion' && l.id !== 'b3d');
+  own.forEach(l => map.setLayoutProperty(l.id, 'visibility', S.b3d && !sat ? 'visible' : 'none'));
+  const vsrc = Object.entries(map.getStyle().sources).find(([, v]) => v.type === 'vector');
+  if (S.b3d && (sat || !own.length) && vsrc) {
+    map.addLayer({ id: 'b3d', type: 'fill-extrusion', source: vsrc[0], 'source-layer': 'building', minzoom: 14,
+      paint: { 'fill-extrusion-color': isNight() ? '#3a4654' : '#d9d4cc', 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': sat ? 0.55 : 0.85 } }, 'alts-case');
+  }
+  $('#mapMenu') && $('#mapMenu').querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === S.mapType));
+  $('#mHybrid').checked = S.hybrid; $('#mB3d').checked = S.b3d; $('#mHybridRow').hidden = !sat;
 }
 function applyTraffic() {
   if (!map.getLayer('route-case')) return;
@@ -907,6 +933,14 @@ function init() {
     $('#btnVoice').onclick = () => listen(t => command(t, false));
   }
   $('#btnPoi').onclick = () => openPOI('fuel');
+  $('#btnLayers').onclick = e => { e.stopPropagation(); $('#mapMenu').hidden = !$('#mapMenu').hidden; };
+  $('#mapMenu').onclick = e => {
+    e.stopPropagation();
+    const b = e.target.closest('[data-t]'); if (b) { S.mapType = b.dataset.t; saveS(); applyMapType(); }
+  };
+  $('#mHybrid').onchange = e => { S.hybrid = e.target.checked; saveS(); applyMapType(); };
+  $('#mB3d').onchange = e => { S.b3d = e.target.checked; saveS(); applyMapType(); if (S.b3d && !nav && map.getPitch() < 30) map.easeTo({ pitch: 50, zoom: Math.max(map.getZoom(), 16), duration: 700 }); if (!S.b3d && !nav) map.easeTo({ pitch: 0, duration: 500 }); };
+  document.addEventListener('click', e => { if (!e.target.closest('#mapMenu') && !e.target.closest('#btnLayers')) $('#mapMenu').hidden = true; });
   $('#poiClose').onclick = closePOI;
   $('#poiTabs').onclick = e => { const b = e.target.closest('button'); if (b) findPOI(b.dataset.k); };
   $('#poiFuel').onclick = e => { const b = e.target.closest('button'); if (b) { S.fuel = b.dataset.f; saveS(); findPOI('fuel'); } };

@@ -188,3 +188,7 @@ body.light .rt.on .rtT{color:#0a5aa8}
 body.light .alert.jam{background:#ffb300}
 body.light #speed.fast{background:#ffe3e3}
 body.light #settings,body.light #poi,body.light #favDlg,body.light #dlg{background:#0005}
+
+#mapMenu{position:absolute;right:68px;top:0;width:250px;background:var(--panel);border-radius:16px;padding:10px 12px;box-shadow:0 6px 20px #0008;z-index:6}
+#mapMenu .hint.small{margin-top:6px}
+#mapMenu .sw{min-height:46px;font-size:16px}
