@@ -246,7 +246,8 @@ function ttParse(rt) {
   const limits = secs.filter(s => s.sectionType === 'SPEED_LIMIT' && s.maxSpeedLimitInKmh).map(s => ({ a: s.startPointIndex, b: s.endPointIndex, kmh: s.maxSpeedLimitInKmh })).sort((a, b) => a.a - b.a);
   const laneSecs = secs.filter(s => s.sectionType === 'LANES' && Array.isArray(s.lanes));
   for (const st of steps) {
-    const ls = laneSecs.find(s => s.startPointIndex <= st.i + 1 && s.endPointIndex >= st.i - 3);
+    if (typeof st.m !== 'number' && st.m !== 'rb') continue;
+    const ls = laneSecs.find(s => s.startPointIndex <= st.i && s.endPointIndex >= st.i - 2 && s.endPointIndex <= st.i + 3);
     if (ls) st.lanes = ls.lanes.map(l => ({ a: LANE_TT[l.follow || (l.directions || [])[0]] ?? 0, ok: !!l.follow }));
   }
   return prepRoute({ coords, time: rt.summary.travelTimeInSeconds, delay: rt.summary.trafficDelayInSeconds || 0, steps, jams, limits: limits.length ? limits : null, src: 'TomTom' });
