@@ -1,0 +1,77 @@
+name: Android-APK bauen
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Abhängigkeiten installieren
+        run: npm install --no-audit --no-fund
+
+      - name: Android-Projekt erzeugen
+        run: |
+          npx cap add android
+          npx @capacitor/assets generate --android --iconBackgroundColor '#0f1720' --iconBackgroundColorDark '#0f1720' --splashBackgroundColor '#0f1720' --splashBackgroundColorDark '#0f1720'
+          npx cap sync android
+
+      - name: Berechtigungen und Version setzen
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          for P in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION RECORD_AUDIO WAKE_LOCK INTERNET; do
+            grep -q "android.permission.$P\"" $M || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" $M
+          done
+          grep -q 'android.hardware.location.gps' $M || sed -i 's#</manifest>#    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n</manifest>#' $M
+          grep -q 'android.speech.RecognitionService' $M || sed -i 's#</manifest>#    <queries><intent><action android:name="android.speech.RecognitionService" /></intent><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>\n</manifest>#' $M
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          cat $M
+
+      - name: Signierschlüssel einrichten
+        env:
+          KS: ${{ secrets.NAVI_KEYSTORE }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > ~/.android/debug.keystore; echo "Fester Schlüssel aus Secret"; else echo "::warning::Kein NAVI_KEYSTORE-Secret, nutze Wegwerf-Schlüssel"; fi
+
+      - name: APK bauen
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../navi.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: navi-apk
+          path: app/navi.apk
+
+      - name: Als Download veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view apk >/dev/null 2>&1 || gh release create apk --title "Navi für Android" --notes "Neueste Android-Version der Navi-App. Am Handy herunterladen und installieren."
+          gh release upload apk navi.apk --clobber
+          gh release edit apk --notes "Neueste Android-Version der Navi-App (Build ${{ github.run_number }}). Am Handy herunterladen und installieren."

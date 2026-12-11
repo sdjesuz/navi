@@ -1,0 +1,17 @@
+{
+  "name": "navi-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android-Hülle für die Navi-App",
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor-community/keep-awake": "^8.0.1",
+    "@capacitor-community/speech-recognition": "^8.0.0",
+    "@capacitor-community/text-to-speech": "^8.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^9.1.1"
+  }
+}

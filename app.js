@@ -86,8 +86,13 @@ function pickVoice() {
   voice = vs.find(v => v.lang === 'de-AT') || vs.find(v => v.lang === 'de-DE') || vs.find(v => /^de/i.test(v.lang)) || null;
 }
 if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+/* Android-App (Capacitor): native Sprachausgabe, Spracherkennung und Bildschirm-an */
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const plug = n => { const C = window.Capacitor; if (!C) return null; return (C.Plugins && C.Plugins[n]) || (C.registerPlugin ? C.registerPlugin(n) : null); };
 function say(t, force) {
-  if ((!S.voice && !force) || !('speechSynthesis' in window)) return;
+  if (!S.voice && !force) return;
+  if (NATIVE && plug('TextToSpeech')) { plug('TextToSpeech').speak({ text: t, lang: 'de-DE', rate: 1.0, volume: 1.0, queueStrategy: 1 }).catch(() => {}); return; }
+  if (!('speechSynthesis' in window)) return;
   const u = new SpeechSynthesisUtterance(t);
   u.lang = voice ? voice.lang : 'de-DE'; if (voice) u.voice = voice; u.rate = 1.02;
   speechSynthesis.speak(u);
@@ -501,7 +506,7 @@ async function startNav(simulate) {
   if (!route) return;
   unlockAudio(); nav = true; drawAlts(); document.body.classList.add('nav'); setPanel('navInfo'); $('#banner').hidden = false; $('#speed').hidden = false;
   warned.clear(); quietStart = false;
-  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  try { if (NATIVE && plug('KeepAwake')) await plug('KeepAwake').keepAwake(); else if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
   map.setPadding({ top: Math.round(window.innerHeight * 0.4), bottom: $('#sheet').offsetHeight, left: 0, right: 0 });
   recenter();
   say(`Los geht's. ${fmtD(route.len).replace('km', 'Kilometer').replace(' m', ' Meter')}, etwa ${fmtDur(route.time).replace('h', 'Stunden').replace('min', 'Minuten')}.`);
@@ -511,6 +516,7 @@ async function startNav(simulate) {
 function stopNav(arrived) {
   nav = false; stopSim(); document.body.classList.remove('nav'); $('#banner').hidden = true; showLimit(undefined); for (const k in alertsOn) delete alertsOn[k]; showAlerts();
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  if (NATIVE && plug('KeepAwake')) plug('KeepAwake').allowSleep().catch(() => {});
   map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
   if (arrived) toast('Ziel erreicht');
   cancelDest(); map.easeTo({ pitch: 0, bearing: 0, zoom: 15, duration: 600 });
@@ -811,7 +817,19 @@ function renderFavSettings() {
 }
 
 /* ---------- Sprachbefehle ---------- */
+async function listenNative(onText) {
+  const R = plug('SpeechRecognition');
+  try {
+    const av = await R.available(); if (!av.available) { toast('Spracherkennung ist auf dem Handy nicht verfügbar'); return; }
+    const pm = await R.requestPermissions(); if (pm && pm.speechRecognition && pm.speechRecognition !== 'granted') { toast('Mikrofon nicht erlaubt'); return; }
+    document.body.classList.add('listening');
+    const res = await R.start({ language: 'de-AT', maxResults: 1, partialResults: false, popup: false, prompt: 'Wohin?' });
+    const t = res && res.matches && res.matches[0]; if (t) onText(t); else toast('Nichts gehört', 1500);
+  } catch (e) { toast('Nichts gehört', 1500); }
+  document.body.classList.remove('listening');
+}
 function listen(onText) {
+  if (NATIVE && plug('SpeechRecognition')) { if (plug('TextToSpeech')) plug('TextToSpeech').stop().catch(() => {}); return listenNative(onText); }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { toast('Spracheingabe wird von diesem Browser nicht unterstützt'); return; }
   unlockAudio();
@@ -959,7 +977,7 @@ function init() {
   $('#results').onclick = e => { const b = e.target.closest('button'); if (b) chooseDest(lastResults[+b.dataset.i]); };
   map.on('click', () => { $('#results').hidden = true; $('#q').blur(); });
 
-  if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+  if (window.SpeechRecognition || window.webkitSpeechRecognition || (NATIVE && plug('SpeechRecognition'))) {
     $('#btnMic').hidden = false; $('#btnVoice').hidden = false;
     $('#btnMic').onclick = () => listen(t => command(t, true));
     $('#btnVoice').onclick = () => listen(t => command(t, false));
@@ -994,7 +1012,7 @@ function init() {
     ? '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8a5 5 0 0 1 0 8M18.5 5.5a8.5 8.5 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
     : '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" stroke="#e53935" stroke-width="2.4" stroke-linecap="round"/></svg>';
   muteIcon();
-  $('#btnMute').onclick = () => { S.voice = !S.voice; saveS(); muteIcon(); if (!S.voice) speechSynthesis.cancel(); toast(S.voice ? 'Ansagen an' : 'Ansagen aus', 1500); };
+  $('#btnMute').onclick = () => { S.voice = !S.voice; saveS(); muteIcon(); if (!S.voice) { if ('speechSynthesis' in window) speechSynthesis.cancel(); if (NATIVE && plug('TextToSpeech')) plug('TextToSpeech').stop().catch(() => {}); } toast(S.voice ? 'Ansagen an' : 'Ansagen aus', 1500); };
   $('#btnCenter').onclick = recenter;
   $('#btnTraffic').onclick = () => { if (!S.key) { toast('Für Stauinfo bitte zuerst den TomTom-Schlüssel in den Einstellungen eintragen', 4500); return; } S.traffic = !S.traffic; saveS(); applyTraffic(); };
 

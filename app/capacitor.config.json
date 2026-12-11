@@ -1,0 +1,14 @@
+{
+  "appId": "at.sdjesuz.navi",
+  "appName": "Navi",
+  "webDir": "www",
+  "server": {
+    "url": "https://sdjesuz.github.io/navi/",
+    "errorPath": "offline.html",
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#0f1720"
+  }
+}
