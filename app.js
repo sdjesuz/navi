@@ -6,7 +6,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('navi.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('navi.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, cons: 7, price: 1.6, weather: true, puck: 'arrow', comfort: 0, vehicle: 'car', vdims: {}, mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
+const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, cons: 7, price: 1.6, weather: true, puck: 'arrow', comfort: 0, vehicle: 'car', vdims: {}, story: false, storyStyle: 'kurz', storyFreq: 'normal', engine: 'phone', piperNav: false, mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
 const saveS = () => LS.set('settings', S);
 const STYLES = { day: 'https://tiles.openfreemap.org/styles/liberty', night: 'https://tiles.openfreemap.org/styles/dark' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -91,11 +91,25 @@ const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && windo
 const plug = n => { const C = window.Capacitor; if (!C) return null; return (C.Plugins && C.Plugins[n]) || (C.registerPlugin ? C.registerPlugin(n) : null); };
 function say(t, force) {
   if (!S.voice && !force) return;
-  if (NATIVE && plug('TextToSpeech')) { plug('TextToSpeech').speak({ text: t, lang: 'de-DE', rate: 1.0, volume: 1.0, queueStrategy: 1 }).catch(() => {}); return; }
+  const resume = typeof storyYield === 'function' ? storyYield() : () => {};
+  if (S.piperNav && !force && usePiper()) { piperSayNav(t, resume); return; }
+  if (NATIVE && plug('TextToSpeech')) { plug('TextToSpeech').speak({ text: t, lang: 'de-DE', rate: 1.0, volume: 1.0, queueStrategy: 1 }).then(resume, resume); return; }
   if (!('speechSynthesis' in window)) return;
   const u = new SpeechSynthesisUtterance(t);
   u.lang = voice ? voice.lang : 'de-DE'; if (voice) u.voice = voice; u.rate = 1.02;
+  u.onend = resume; u.onerror = resume;
   speechSynthesis.speak(u);
+}
+/* Navi-Ansage mit Piper; ist sie nicht schnell genug fertig, spricht die Handy-Stimme */
+let navAudioQ = Promise.resolve();
+function piperSayNav(t, resume) {
+  navAudioQ = navAudioQ.then(async () => {
+    let timer; const late = new Promise(r => timer = setTimeout(() => r(null), 2500));
+    const wav = await Promise.race([piperWav(t).catch(() => null), late]); clearTimeout(timer);
+    if (!wav) { await new Promise(r => phoneSay(t, r)); resume(); return; }
+    await new Promise(r => { const a = new Audio(URL.createObjectURL(wav)); a.onended = r; a.onerror = r; a.play().catch(r); });
+    resume();
+  });
 }
 function unlockAudio() {
   try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {}
@@ -582,7 +596,7 @@ function setRoute(r) {
   drawRoute(); camsForRoute(r);
   if (r.src === 'Valhalla' && S.key && !r.incT) ttIncidents(r);
   if (r.stress == null && !r.anaPending) analyzeRoutes([r]);
-  if (nav) { poisForRoute(r); renderBar(null, null, true); }
+  if (nav) { poisForRoute(r); renderBar(null, null, true); if (S.story) storyPrefetch(r); }
 }
 function setPanel(which) {
   for (const id of ['idle', 'preview', 'navInfo']) $('#' + id).hidden = id !== which;
@@ -602,11 +616,11 @@ async function startNav(simulate) {
   map.setPadding({ top: Math.round(window.innerHeight * 0.4), bottom: $('#sheet').offsetHeight, left: 0, right: 0 });
   recenter();
   say(`Los geht's. ${fmtD(route.len).replace('km', 'Kilometer').replace(' m', ' Meter')}, etwa ${fmtDur(route.time).replace('h', 'Stunden').replace('min', 'Minuten')}.`);
-  lastTrafficCheck = Date.now(); poisForRoute(route);
+  lastTrafficCheck = Date.now(); poisForRoute(route); $('#btnStory').classList.toggle('on', !!S.story); if (S.story) storyPrefetch(route);
   if (simulate) startSim(); else if (me) onPos(me.p, me.heading, me.speed, me.acc, false);
 }
 function stopNav(arrived) {
-  nav = false; stopSim(); document.body.classList.remove('nav'); $('#banner').hidden = true; $('#rbar').hidden = true; $('#rbPop').hidden = true; showLimit(undefined); for (const k in alertsOn) delete alertsOn[k]; showAlerts();
+  nav = false; stopSim(); document.body.classList.remove('nav'); $('#banner').hidden = true; $('#rbar').hidden = true; $('#rbPop').hidden = true; stopStory(); storyFetchAt = []; $('#stMenu').hidden = true; showLimit(undefined); for (const k in alertsOn) delete alertsOn[k]; showAlerts();
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   if (NATIVE && plug('KeepAwake')) plug('KeepAwake').allowSleep().catch(() => {});
   map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
@@ -698,6 +712,7 @@ function onPos(p, heading, speed, acc, fromSim) {
   if (follow) camFollow();
   if (!fromSim && Date.now() - (onPos.saved || 0) > 60000) { onPos.saved = Date.now(); LS.set('last', p); }
   if (!fromSim) trackTrip(p, me.speed || 0, acc || 0, Date.now());
+  storyTick();
 }
 function camFollow() {
   if (!me) return;
@@ -784,7 +799,7 @@ async function deleteOffline() {
 /* ---------- Einstellungen ---------- */
 function openSettings() {
   $('#settings').hidden = false;
-  $('#sLimit').checked = S.limitBeep; $('#sWeather').checked = S.weather; renderFavSettings(); renderPuckChoice(); renderVehSettings();
+  $('#sLimit').checked = S.limitBeep; $('#sWeather').checked = S.weather; renderFavSettings(); renderPuckChoice(); renderVehSettings(); renderStorySettings();
   $('#sVoice').checked = S.voice; $('#sCams').checked = S.cams; $('#sAvoid').checked = S.avoidMw; $('#sKey').value = S.key;
   document.querySelectorAll('#sNight button').forEach(b => b.classList.toggle('on', b.dataset.v === S.night));
   $('#keyState').textContent = S.key ? 'Schlüssel ist gespeichert.' : 'Kein Schlüssel eingetragen.';
@@ -971,6 +986,10 @@ async function command(raw, fromSearch) {
   const t = raw.toLowerCase().replace(/[.!?]/g, '').trim();
   toast('„' + raw + '“', 2500);
   if (/(navigation )?(beenden|abbrechen)|^stopp?$|stopp? navigation/.test(t)) { if (nav) { say('Navigation beendet'); stopNav(false); } else cancelDest(); return; }
+  if (/erzähler (aus|stopp)|keine geschichten/.test(t)) { setStory(false); return; }
+  if (/erzähler( an| ein)?$|erzähl (mir )?was|geschichten an/.test(t)) { setStory(true); return; }
+  if (/^(später|merken|merk dir das)/.test(t)) { storyLater(); return; }
+  if (/überspringen|nächste geschichte|^weiter$/.test(t)) { stopStory(); return; }
   if (/ton aus|stumm|ruhe|leise/.test(t)) { if (S.voice) $('#btnMute').click(); return; }
   if (/ton an|ansagen an|lauter/.test(t)) { S.voice = true; saveS(); say('Ansagen sind an'); return; }
   if (/wie (lange|weit)|wann (bin|komme)|ankunft|restzeit/.test(t)) {
@@ -1508,6 +1527,236 @@ function saveDims() {
   S.vdims[S.vehicle] = d; saveS(); renderVehSettings();
 }
 
+/* ---------- Erzähler: Geschichten zu Orten entlang der Strecke ---------- */
+const PIPER_VOICE = 'de_DE-thorsten-medium';
+let piperMod = null, piperOk = false;
+async function piperLib() {
+  if (!piperMod) piperMod = await import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/+esm');
+  return piperMod;
+}
+async function piperCheck() {
+  if (S.engine !== 'piper') return;
+  try { const t = await piperLib(); piperOk = (await t.stored()).includes(PIPER_VOICE); } catch (e) { piperOk = false; }
+  renderStorySettings();
+}
+async function piperDownload() {
+  const st = $('#pipState'); st.textContent = 'Stimme wird geladen …';
+  try {
+    const t = await piperLib();
+    await t.download(PIPER_VOICE, p => { if (p && p.total) st.textContent = `Stimme wird geladen … ${Math.round(p.loaded / p.total * 100)} %`; });
+    piperOk = true; S.engine = 'piper'; saveS(); renderStorySettings(); toast('Thorsten-Stimme ist bereit');
+  } catch (e) { console.warn(e); st.textContent = 'Laden hat nicht geklappt. Bitte mit WLAN nochmal versuchen.'; }
+}
+async function piperWav(text) {
+  const t = await piperLib();
+  return t.predict({ text, voiceId: PIPER_VOICE });
+}
+const usePiper = () => S.engine === 'piper' && piperOk;
+
+/* Wiedergabe: Geschichte kann für Navi-Ansagen pausiert werden */
+let story = null; // { it, audio, phone, paused }
+function chime() {
+  if (!actx || !S.voice) return;
+  [[660, 0], [880, 0.18]].forEach(([f, d]) => {
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + d;
+    o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.55);
+  });
+}
+function phoneSay(t, onend) {
+  if (NATIVE && plug('TextToSpeech')) { plug('TextToSpeech').speak({ text: t, lang: 'de-DE', rate: 1.0, volume: 1.0, queueStrategy: 0 }).then(() => onend && onend()).catch(() => onend && onend()); return; }
+  if (!('speechSynthesis' in window)) { onend && onend(); return; }
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = voice ? voice.lang : 'de-DE'; if (voice) u.voice = voice; u.rate = 1.02;
+  if (onend) { u.onend = onend; u.onerror = onend; }
+  speechSynthesis.speak(u);
+}
+function stopStory(silent) {
+  if (!story) return;
+  const s = story; story = null;
+  if (s.audio) { s.audio.pause(); URL.revokeObjectURL(s.audio.src); }
+  if (s.phone) { if (NATIVE && plug('TextToSpeech')) plug('TextToSpeech').stop().catch(() => {}); else if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+  storyCard();
+}
+/* vor einer Navi-Ansage: Geschichte anhalten (Piper) bzw. abbrechen (Handy-Stimme) */
+function storyYield() {
+  if (!story) return () => {};
+  if (story.audio && !story.audio.paused) { const s = story; s.audio.pause(); return () => { if (story === s) s.audio.play().catch(() => {}); }; }
+  if (story.phone) stopStory();
+  return () => {};
+}
+async function playStory(it, text) {
+  stopStory(true);
+  const s = { it, text }; story = s; storyCard();
+  chime();
+  await new Promise(r => setTimeout(r, 700));
+  if (story !== s) return;
+  const done = () => { if (story === s) { story = null; storyCard(); } };
+  if (usePiper()) {
+    try {
+      const wav = await piperWav(text); if (story !== s) return;
+      s.audio = new Audio(URL.createObjectURL(wav)); s.audio.onended = done; s.audio.onerror = done;
+      await s.audio.play(); return;
+    } catch (e) { console.warn('Piper', e); if (story !== s) return; }
+  }
+  s.phone = true; phoneSay(text, done);
+}
+
+/* Orte aus Wikipedia */
+const storyPool = new Map(), storyDone = new Set(LS.get('storyDone', []));
+let storyFetchAt = [], storyLastT = 0, storyLastP = null, storyTickT = 0, storyQ = Promise.resolve();
+const SKW = {
+  plus: [[/burg|schloss|festung|ruine|stift\b|kloster|abtei|basilika|dom\b|wallfahrt/i, 3], [/berg\b|gipfel|see\b|wasserfall|klamm|schlucht|höhle|naturdenkmal|nationalpark|aussicht|moor\b/i, 2.5],
+    [/kirche|kapelle|turm|brücke|viadukt|denkmal|museum|römer|kelten|schlacht|kraftwerk|staudamm|pass\b|tunnel/i, 1.5]],
+  minus: [[/ist eine (markt)?gemeinde|ist eine stadtgemeinde|katastralgemeinde|ortschaft|ortsteil|ist ein dorf|ist eine rotte|zählsprengel|bezirk\b|wahlkreis/i, 3],
+    [/bahnhof|haltestelle|haltepunkt|straße|autobahn|schnellstraße|anschlussstelle|unternehmen|gmbh|fußball|sportverein|schule|gymnasium|krankenhaus|friedhof|bundesstraße|landesstraße|sender|umspannwerk/i, 2.5]],
+  odd: /sage|legende|mythos|spuk|geist|hexe|drache|teufel|schatz|mord|hinrichtung|galgen|pest|verlassen|lost place|rekord|größte|älteste|höchste|längste|kurios|einzige|geheim|verschollen|einsturz|katastrophe/i
+};
+function storyScore(x) {
+  const t = x.title + ' ' + x.ext.slice(0, 220);
+  let k = 0;
+  for (const [re, w] of SKW.plus) if (re.test(t)) { k = Math.max(k, w); }
+  for (const [re, w] of SKW.minus) if (re.test(x.ext.slice(0, 160))) k -= w;
+  const lenS = Math.max(0, Math.min(2.2, Math.log10(x.len || 1000) - 3));
+  const odd = SKW.odd.test(x.ext) ? 1 : 0;
+  x.odd = odd;
+  return k + lenS + (S.storyStyle === 'kurios' ? odd * 2.5 : odd * 0.5);
+}
+async function wikiNear(p, radius) {
+  const u = `https://de.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${p[1].toFixed(5)}|${p[0].toFixed(5)}&gsradius=${Math.min(10000, Math.round(radius))}&gslimit=40&format=json&origin=*`;
+  const j = await (await fetch(u)).json();
+  const geo = ((j.query && j.query.geosearch) || []).filter(g => !storyPool.has(g.pageid));
+  for (let k = 0; k < geo.length; k += 20) {
+    const part = geo.slice(k, k + 20);
+    const u2 = `https://de.wikipedia.org/w/api.php?action=query&pageids=${part.map(g => g.pageid).join('|')}&prop=extracts|info&exintro=1&explaintext=1&exsentences=3&exlimit=20&format=json&origin=*`;
+    const j2 = await (await fetch(u2)).json(), pages = (j2.query && j2.query.pages) || {};
+    for (const g of part) {
+      const pg = pages[g.pageid]; if (!pg || !pg.extract) continue;
+      const x = { id: g.pageid, title: g.title, p: [g.lon, g.lat], len: pg.length || 0, ext: pg.extract };
+      x.score = storyScore(x); storyPool.set(x.id, x);
+    }
+  }
+}
+function storyLoad(p, radius) {
+  storyQ = storyQ.then(() => wikiNear(p, radius)).catch(e => console.warn('wiki', e));
+  return storyQ;
+}
+/* entlang der Route vorab laden (gegen Funklöcher) */
+function storyPrefetch(r) {
+  if (!S.story || !r) return;
+  storyFetchAt = [];
+  for (let s = 0; s < r.len && storyFetchAt.length < 60; s += 6000) storyFetchAt.push(s);
+  storyFetchAt.forEach(s => storyLoad(pointAt(r, s).p, 4500));
+}
+function cleanExt(t, n) {
+  t = t.replace(/\[[^\]]*\]/g, '');
+  for (let k = 0; k < 3; k++) t = t.replace(/\s*\([^()]*\)/g, '');
+  t = t.replace(/\s+([,.;:])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  const out = []; let cur = '';
+  for (const w of t.split(' ')) {
+    cur += (cur ? ' ' : '') + w;
+    if (/[.!?]$/.test(w) && !/^(z\.|B\.|St\.|u\.|a\.|bzw\.|ca\.|Jh\.|Nr\.|Hl\.|hl\.|v\.|n\.|Chr\.|d\.|h\.|o\.|Dr\.|Prof\.|[0-9]+\.)$/.test(w) && w.length > 2) { out.push(cur); cur = ''; if (out.length >= n) break; }
+  }
+  if (out.length < n && cur) out.push(cur);
+  return out.join(' ');
+}
+const QUASSEL = { high: { gap: 20 * 60e3, min: 3.2, cross: 1500 }, normal: { gap: 6 * 60e3, min: 1.8, cross: 2000 }, explore: { gap: 75e3, min: 0.6, cross: 3000 } };
+function relGeo(it) {
+  // Entfernung entlang der Fahrt (along) und seitlich (cross), Seite links/rechts
+  if (nav && route) {
+    if (it.rt !== route) { const L = locate(route, it.p, 0, true); it.rt = route; it.rs = L.s; it.rd = L.d; it.rside = L.d > 30 ? sideOf(route, L.s, it.p) : ''; }
+    const s = locate(route, me.p, lastIdx).s;
+    return { along: it.rs - s, cross: it.rd, side: it.rside };
+  }
+  if (me.heading == null) return null;
+  const d = dist(me.p, it.p), rel = ((bearing(me.p, it.p) - me.heading + 540) % 360) - 180;
+  return { along: d * Math.cos(rad(rel)), cross: Math.abs(d * Math.sin(rad(rel))), side: Math.abs(rel) < 12 ? '' : rel > 0 ? 'rechts' : 'links' };
+}
+function storyText(it, g) {
+  const fog = route && route.wx && route.wx.some(h => (h.code === 45 || h.code === 48) && nav && Math.abs(h.s - locate(route, me.p, lastIdx).s) < 8000);
+  const dark = isNight(), side = g.side, far = g.along > 400 ? `, in etwa ${spokenDist(g.along).replace(/^In /, '')}` : '';
+  let intro;
+  if (dark || fog) intro = `${dark ? 'Draußen ist es dunkel' : 'Bei dem Nebel sieht man wenig'}, aber ${side ? side + ' von dir' : 'direkt vor dir'}${far} liegt ${it.title}.`;
+  else if (side) intro = `Schau ${g.along > 400 ? 'gleich ' : ''}nach ${side}${far}: ${it.title}.`;
+  else intro = `Direkt vor dir${far}: ${it.title}.`;
+  if (g.cross > 1200) intro = intro.replace(/: /, ', etwas weiter weg: ');
+  return intro + ' ' + cleanExt(it.ext, S.storyStyle === 'kurios' ? 3 : 2);
+}
+function storyTick() {
+  if (!S.story || !me || Date.now() - storyTickT < 2000) return;
+  storyTickT = Date.now();
+  if (!nav && (!storyLastP || dist(storyLastP, me.p) > 3000) && (me.speed || 0) > 3) { storyLastP = me.p; storyLoad(me.p, 6000); }
+  if (nav && route && storyFetchAt.length) { const s = locate(route, me.p, lastIdx).s; storyFetchAt = storyFetchAt.filter(x => x > s - 6000); }
+  if (story || (me.speed || 0) < 3) return;
+  const Q = QUASSEL[S.storyFreq] || QUASSEL.normal;
+  if (Date.now() - storyLastT < Q.gap) return;
+  const v = Math.max(me.speed, 5);
+  // Navi hat Vorrang: kommt bald ein Abbiege-Hinweis, warten
+  if (nav && route) {
+    const st = route.steps[stepIdx];
+    if (st && !st.silent && st.m !== 'arr') { const dStep = route.cum[st.i] - locate(route, me.p, lastIdx).s, far = v > 22 ? 1500 : v > 15 ? 700 : 350; if (dStep - far < v * 40) return; }
+  }
+  let best = null;
+  for (const it of storyPool.values()) {
+    if (storyDone.has(it.id) || it.score < Q.min || (S.storyStyle === 'kurios' && !it.odd && it.score < Q.min + 2.5)) continue;
+    const g = relGeo(it); if (!g || g.cross > Q.cross) continue;
+    const words = (it.ext.match(/\s+/g) || []).length * (S.storyStyle === 'kurios' ? 0.9 : 0.65) + 14, dur = words / 2.4 + 3;
+    const want = v * dur * 0.8;
+    if (g.along < want - 250 || g.along > want + v * 10 + 300) continue;
+    if (!best || it.score > best.it.score) best = { it, g };
+  }
+  if (!best) return;
+  storyDone.add(best.it.id); LS.set('storyDone', [...storyDone].slice(-800)); storyLastT = Date.now();
+  playStory(best.it, storyText(best.it, best.g));
+}
+function storyCard() {
+  const el = $('#story'); if (!el) return;
+  if (!story) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<div class="stI"><small>Erzähler</small><b>${esc(story.it.title)}</b></div><button id="stLater" class="stB">★<span>Später</span></button><button id="stSkip" class="stB">⏭<span>Weiter</span></button>`;
+}
+function storyLater(it) {
+  it = it || (story && story.it); if (!it) return;
+  const l = LS.get('later', []);
+  if (!l.some(x => x.id === it.id)) { l.unshift({ id: it.id, title: it.title, p: it.p, t: Date.now() }); LS.set('later', l.slice(0, 200)); }
+  toast('Für später gemerkt: ' + it.title, 2500);
+}
+function setStory(on) {
+  S.story = on; saveS(); if (!on) stopStory();
+  $('#btnStory').classList.toggle('on', on);
+  if (on && nav && route) storyPrefetch(route);
+  toast(on ? 'Erzähler an' : 'Erzähler aus', 1500);
+}
+function renderStoryMenu() {
+  $('#stMenu').querySelectorAll('[data-sty]').forEach(b => b.classList.toggle('on', b.dataset.sty === S.storyStyle));
+  $('#stMenu').querySelectorAll('[data-frq]').forEach(b => b.classList.toggle('on', b.dataset.frq === S.storyFreq));
+  document.querySelectorAll('#sStyle button').forEach(b => b.classList.toggle('on', b.dataset.sty === S.storyStyle));
+  document.querySelectorAll('#sFreq button').forEach(b => b.classList.toggle('on', b.dataset.frq === S.storyFreq));
+}
+function renderStorySettings() {
+  if (!$('#sStory')) return;
+  $('#sStory').checked = !!S.story; $('#sPiperNav').checked = !!S.piperNav;
+  document.querySelectorAll('#sEngine button').forEach(b => b.classList.toggle('on', b.dataset.e === (S.engine || 'phone')));
+  const pip = S.engine === 'piper';
+  $('#pipBox').hidden = !pip;
+  if (pip) { $('#btnPipLoad').hidden = piperOk; $('#pipState').textContent = piperOk ? 'Thorsten-Stimme ist am Handy gespeichert.' : 'Noch nicht geladen (einmalig ca. 60 MB, am besten im WLAN).'; $('#sPiperNavRow').hidden = !piperOk; }
+  renderStoryMenu();
+}
+async function testVoice() {
+  unlockAudio();
+  const t = 'Hallo, ich bin dein Erzähler. In 300 Metern biegen Sie rechts ab.';
+  if (S.engine === 'piper') {
+    if (!piperOk) { toast('Bitte zuerst die Stimme laden'); return; }
+    toast('Stimme wird vorbereitet …', 1500);
+    try { const a = new Audio(URL.createObjectURL(await piperWav(t))); await a.play(); } catch (e) { console.warn(e); toast('Piper-Stimme konnte nicht abspielen'); }
+  } else phoneSay(t);
+}
+function openLater() {
+  const l = LS.get('later', []);
+  $('#laterList').innerHTML = l.length ? l.map((x, i) => `<div class="poi"><div class="poiI"><b>${esc(x.title)}</b><span>${esc(new Date(x.t).toLocaleDateString('de-AT', { day: 'numeric', month: 'short' }))} · ${esc(fmtClock(new Date(x.t)))}</span></div><a class="ghost lk" href="https://de.wikipedia.org/?curid=${x.id}" target="_blank" rel="noopener">Wiki</a><button class="ghost" data-go="${i}">Hinfahren</button><button class="ghost" data-del="${i}" aria-label="Löschen">✕</button></div>`).join('') : '<div class="hint">Noch nichts gemerkt. Tipp während einer Geschichte auf ★ Später.</div>';
+  $('#later').hidden = false;
+}
+
 /* ---------- Übertragen auf anderes Gerät ---------- */
 const r5 = p => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5];
 const slim = d => d && { name: d.name, sub: d.sub || '', p: r5(d.p) };
@@ -1641,6 +1890,35 @@ function init() {
   $('#favList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const f = favs(); f.splice(+b.dataset.i, 1); LS.set('favs', f); renderFavSettings(); renderQuick(); };
   $('#sLimit').onchange = e => { S.limitBeep = e.target.checked; saveS(); };
   $('#puckChoice').onclick = e => { const b = e.target.closest('button'); if (b) setPuck(b.dataset.k); };
+  let stPress = null, stLong = false;
+  $('#btnStory').addEventListener('pointerdown', () => { stLong = false; stPress = setTimeout(() => { stLong = true; renderStoryMenu(); $('#stMenu').hidden = false; }, 550); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('#btnStory').addEventListener(ev, () => clearTimeout(stPress)));
+  $('#btnStory').onclick = () => { if (stLong) return; unlockAudio(); setStory(!S.story); };
+  $('#stMenu').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.sty) { S.storyStyle = b.dataset.sty; storyPool.forEach(x => x.score = storyScore(x)); }
+    if (b.dataset.frq) S.storyFreq = b.dataset.frq;
+    if (b.id === 'stMenuLater') { $('#stMenu').hidden = true; openLater(); }
+    if (b.id === 'stMenuClose') $('#stMenu').hidden = true;
+    saveS(); renderStoryMenu();
+  };
+  $('#story').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'stLater') storyLater(); if (b.id === 'stSkip') stopStory(); };
+  $('#sStory').onchange = e => { S.story = e.target.checked; saveS(); if (!S.story) stopStory(); };
+  $('#sStyle').onclick = e => { const b = e.target.closest('button'); if (b) { S.storyStyle = b.dataset.sty; saveS(); storyPool.forEach(x => x.score = storyScore(x)); renderStoryMenu(); } };
+  $('#sFreq').onclick = e => { const b = e.target.closest('button'); if (b) { S.storyFreq = b.dataset.frq; saveS(); renderStoryMenu(); } };
+  $('#sEngine').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.engine = b.dataset.e; saveS(); renderStorySettings(); piperCheck(); };
+  $('#btnPipLoad').onclick = piperDownload;
+  $('#btnPipTest').onclick = testVoice;
+  $('#sPiperNav').onchange = e => { S.piperNav = e.target.checked; saveS(); };
+  $('#btnLater').onclick = () => { $('#settings').hidden = true; openLater(); };
+  $('#laterClose').onclick = () => $('#later').hidden = true;
+  $('#later').onclick = e => {
+    if (e.target.id === 'later') { $('#later').hidden = true; return; }
+    const b = e.target.closest('button'); if (!b) return; const l = LS.get('later', []);
+    if (b.dataset.del) { l.splice(+b.dataset.del, 1); LS.set('later', l); openLater(); }
+    if (b.dataset.go) { const x = l[+b.dataset.go]; $('#later').hidden = true; if (x) chooseDest({ name: x.title, sub: 'Gemerkt vom Erzähler', p: x.p }); }
+  };
+  piperCheck();
   $('#sComfort').oninput = e => { S.comfort = +e.target.value; saveS(); renderVehSettings(); };
   $('#sVehicle').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.vehicle = b.dataset.v; saveS(); renderVehSettings(); };
   $('#vDims').onchange = saveDims;

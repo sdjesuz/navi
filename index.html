@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <div id="map"></div>
@@ -36,8 +36,14 @@
 </div>
 <div id="rbPop" hidden></div>
 
-<!-- Warnungen (Blitzer, Stau) -->
-<div id="alerts"></div>
+<!-- Warnungen (Blitzer, Stau) und Erzähler -->
+<div id="alertsWrap"><div id="story" hidden></div><div id="alerts"></div></div>
+<div id="stMenu" hidden>
+  <b>Erzähler</b>
+  <div class="seg"><button data-sty="kurz">Kurz &amp; knackig</button><button data-sty="kurios">Kurioses &amp; Sagen</button></div>
+  <div class="seg"><button data-frq="high">Highlights</button><button data-frq="normal">Normal</button><button data-frq="explore">Entdecker</button></div>
+  <div class="row"><button id="stMenuLater" class="ghost">★ Später-Liste</button><button id="stMenuClose" class="ghost">Fertig</button></div>
+</div>
 
 <!-- Suche -->
 <div id="top">
@@ -106,6 +112,7 @@
       <div><b id="nLeft">--</b><span>Restzeit</span></div>
       <div><b id="nDist">--</b><span>Strecke</span></div>
       <button id="btnVoice" class="iconBtn round mic" aria-label="Sprachbefehl" hidden><svg viewBox="0 0 24 24"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <button id="btnStory" class="iconBtn round" aria-label="Erzähler an oder aus (lang drücken für Optionen)" title="Erzähler"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="currentColor"/><path d="M7 9.5h10M7 12.5h6" stroke="var(--panel)" stroke-width="1.8" stroke-linecap="round"/></svg></button>
       <button id="btnMute" class="iconBtn round" aria-label="Ton aus"></button>
       <button id="btnStop" class="stop">Ende</button>
     </div>
@@ -145,6 +152,23 @@
       <div class="seg wrap" id="sVehicle"><button data-v="car">PKW</button><button data-v="van">Transporter</button><button data-v="camper">Wohnmobil</button><button data-v="trailer">Anhänger</button><button data-v="low">Tiefergelegt</button></div>
       <div id="vDims" class="costRow dims" hidden><label>Höhe<input id="vH" inputmode="decimal"> m</label><label>Breite<input id="vW" inputmode="decimal"> m</label><label>Länge<input id="vL" inputmode="decimal"> m</label><label>Gewicht<input id="vT" inputmode="decimal"> t</label></div>
       <p class="hint" id="sVehTxt"></p>
+    </section>
+
+    <section>
+      <h3>Erzähler</h3>
+      <p class="hint">Erzählt während der Fahrt kurz über Burgen, Berge, Seen und Sehenswürdigkeiten, an denen du vorbeifährst (aus Wikipedia). Während der Navigation schaltest du ihn mit dem Sprechblasen-Knopf ein und aus, lang drücken öffnet die Optionen.</p>
+      <label class="sw"><input type="checkbox" id="sStory"><span>Erzähler bei jeder Fahrt an</span></label>
+      <div class="seg" id="sStyle"><button data-sty="kurz">Kurz &amp; knackig</button><button data-sty="kurios">Kurioses &amp; Sagen</button></div>
+      <p class="hint">Wie oft?</p>
+      <div class="seg" id="sFreq"><button data-frq="high">Highlights</button><button data-frq="normal">Normal</button><button data-frq="explore">Entdecker</button></div>
+      <p class="hint">Stimme</p>
+      <div class="seg" id="sEngine"><button data-e="phone">Handy-Stimme</button><button data-e="piper">Thorsten (natürlicher)</button></div>
+      <div id="pipBox" hidden>
+        <p class="hint" id="pipState"></p>
+        <div class="row"><button id="btnPipLoad" class="primary">Stimme laden</button></div>
+        <label class="sw" id="sPiperNavRow"><input type="checkbox" id="sPiperNav"><span>Auch Navi-Ansagen mit Thorsten</span></label>
+      </div>
+      <div class="row"><button id="btnPipTest" class="ghost">Stimme probehören</button><button id="btnLater" class="ghost">★ Später-Liste</button></div>
     </section>
 
     <section>
@@ -198,7 +222,7 @@
       <div class="row"><button id="btnClearHist" class="ghost">Verlauf löschen</button><button id="btnClearHome" class="ghost">Zuhause löschen</button></div>
     </section>
 
-    <p class="hint small">Karte © OpenStreetMap-Mitwirkende, OpenFreeMap · Suche: Photon · Routen: OSRM, TomTom oder Valhalla (FOSSGIS) · Blitzer aus OpenStreetMap, ohne Gewähr.</p>
+    <p class="hint small">Karte © OpenStreetMap-Mitwirkende, OpenFreeMap · Suche: Photon · Routen: OSRM, TomTom oder Valhalla (FOSSGIS) · Erzähler: Wikipedia (CC BY-SA), Stimme Thorsten: Piper · Blitzer aus OpenStreetMap, ohne Gewähr.</p>
   </div>
 </div>
 
@@ -237,6 +261,13 @@
   </div>
 </div>
 
+<div id="later" hidden>
+  <div class="panel">
+    <header><h2>Später ansehen</h2><button id="laterClose" class="iconBtn" aria-label="Schließen">✕</button></header>
+    <div id="laterList"></div>
+  </div>
+</div>
+
 <div id="dlg" hidden>
   <div class="panel">
     <h2>Daten übernehmen?</h2>
@@ -247,6 +278,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
