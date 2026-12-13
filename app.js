@@ -146,7 +146,9 @@ function addLayers() {
   map.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0a3a8c', 'line-width': w(7, 20) } });
   map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#2f86ff', 'line-width': w(4, 13) } });
   map.addLayer({ id: 'jams', type: 'line', source: 'jams', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['match', ['get', 'cat'], 'ROAD_CLOSURE', '#222', 'ROAD_WORK', '#ff9800', '#e53935'], 'line-width': w(4, 13) } });
-  map.addLayer({ id: 'cams', type: 'circle', source: 'cams', paint: { 'circle-radius': w(4, 11), 'circle-color': '#e53935', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
+  map.addLayer({ id: 'cams', type: 'symbol', source: 'cams', layout: {
+    'icon-image': ['concat', ['case', ['==', ['get', 'sc'], 1], 'sc', 'cam'], ['case', ['>', ['get', 'max'], 0], ['concat', '-', ['to-string', ['get', 'max']]], '']],
+    'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.55, 13, 0.8, 16, 1], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
   drawRoute(); drawAlts(); drawCams(); applyTraffic(); applyMapType();
 }
 const BM = (layer, ext) => [`https://mapsneu.wien.gv.at/basemap/${layer}/normal/google3857/{z}/{y}/{x}.${ext}`];
@@ -194,7 +196,32 @@ function drawRoute() {
 }
 function drawCams() {
   const src = map && map.getSource('cams'); if (!src) return;
-  src.setData({ type: 'FeatureCollection', features: S.cams ? [...camsAll.values()].map(c => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: c.p } })) : [] });
+  const f = !S.cams ? [] : [...camsAll.values()].map(c => ({ type: 'Feature', properties: { max: parseMax(c.max) || 0, sc: 0 }, geometry: { type: 'Point', coordinates: c.p } }));
+  if (S.cams && route && route.sc) for (const x of route.sc) f.push({ type: 'Feature', properties: { max: x.max || 0, sc: 1 }, geometry: { type: 'Point', coordinates: pointAt(route, x.a).p } });
+  src.setData({ type: 'FeatureCollection', features: f });
+}
+/* Blitzer-Symbol: schwarze Kamera, daneben rundes Tempo-Schild */
+function camIcon(id) {
+  const m = id.match(/^(cam|sc)(?:-(\d+))?$/); if (!m) return null;
+  const sc = m[1] === 'sc', max = m[2] ? +m[2] : 0, k = 2;
+  const W = (max ? 66 : 36) * k, H = 34 * k, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.scale(k, k);
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 3; g.shadowOffsetY = 1;
+  rr(2, 4, 32, 26, 6); g.fillStyle = sc ? '#0a5aa8' : '#ffffff'; g.fill(); g.shadowColor = 'transparent';
+  rr(4.5, 6.5, 27, 21, 4); g.fillStyle = '#111'; g.fill();
+  g.fillStyle = '#ffd600'; g.fillRect(7, 9, 6, 3);
+  g.beginPath(); g.arc(19, 17, 7, 0, 7); g.fillStyle = '#fff'; g.fill();
+  g.beginPath(); g.arc(19, 17, 5, 0, 7); g.fillStyle = '#1d2b3a'; g.fill();
+  g.beginPath(); g.arc(17.5, 15.5, 1.6, 0, 7); g.fillStyle = '#9fc4ff'; g.fill();
+  if (sc) { g.fillStyle = '#fff'; g.font = 'bold 7px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('SC', 9.5, 25.5); }
+  if (max) {
+    g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 3; g.shadowOffsetY = 1;
+    g.beginPath(); g.arc(50, 17, 15, 0, 7); g.fillStyle = '#fff'; g.fill(); g.shadowColor = 'transparent';
+    g.beginPath(); g.arc(50, 17, 12.2, 0, 7); g.lineWidth = 4.6; g.strokeStyle = '#d32f2f'; g.stroke();
+    g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${max >= 100 ? 10 : 12}px system-ui,sans-serif`; g.fillText(String(max), 50, 17.5);
+  }
+  return { width: W, height: H, data: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer) };
 }
 
 /* ---------- Suche ---------- */
@@ -376,6 +403,7 @@ async function camsForRoute(r) {
     r.sc.push({ id: x.id, a: A.s, b: B.s, max: parseMax(x.tags && x.tags.maxspeed) || null, name: (x.tags && x.tags.name) || '' });
   }
   r.sc.sort((p, q) => p.a - q.a);
+  drawCams();
   r.cams = els.map(e => { const p = [e.lon, e.lat], L = locate(r, p, 0, true); return { id: e.id, p, s: L.s, d: L.d, max: (e.tags && e.tags.maxspeed) || '' }; })
     .filter(c => c.d < 50).sort((a, b) => a.s - b.s);
 }
@@ -497,7 +525,7 @@ function setPanel(which) {
   for (const id of ['idle', 'preview', 'navInfo']) $('#' + id).hidden = id !== which;
 }
 function cancelDest() {
-  dest = null; route = null; routes = []; stops = []; addingStop = false; $('#q').placeholder = 'Wohin?'; drawStops(); drawRoute(); drawAlts(); if (destMarker) destMarker.remove(); destMarker = null; setPanel('idle'); $('#q').value = '';
+  dest = null; route = null; routes = []; stops = []; addingStop = false; $('#q').placeholder = 'Wohin?'; drawStops(); drawRoute(); drawAlts(); drawCams(); if (destMarker) destMarker.remove(); destMarker = null; setPanel('idle'); $('#q').value = '';
   recenter();
 }
 
@@ -950,6 +978,7 @@ function init() {
   map = new maplibregl.Map({ container: 'map', style: STYLES.day, center: LS.get('last', [16.37, 48.21]), zoom: 13, attributionControl: { compact: true }, maxPitch: 60 });
   curStyle = 'day';
   map.on('style.load', addLayers);
+  map.on('styleimagemissing', e => { const im = camIcon(e.id); if (im && !map.hasImage(e.id)) map.addImage(e.id, im, { pixelRatio: 2 }); });
   map.on('error', e => {
     const u = String(e && e.error && (e.error.url || e.error.message) || '');
     if (curStyle === 'night' && !darkFailed && u.includes('/styles/dark')) { darkFailed = true; curStyle = null; applyTheme(); }
