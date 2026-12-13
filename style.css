@@ -117,8 +117,8 @@ section{border-top:1px solid var(--line);padding-bottom:8px}
   padding:12px 18px;border-radius:14px;font-size:16px;max-width:90vw;text-align:center}
 
 /* Positionspfeil */
-.me{width:44px;height:44px;display:grid;place-items:center}
-.me svg{width:44px;height:44px;filter:drop-shadow(0 2px 4px #0008);transition:transform .4s}
+.me{width:52px;height:52px;display:grid;place-items:center}
+.me svg{width:52px;height:52px;filter:drop-shadow(0 2px 4px #0008);transition:transform .4s}
 .me.noHead svg{transform:none!important}
 .dest{width:34px;height:44px}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
@@ -229,3 +229,9 @@ body.light #stats{background:#0005}
 .wxWarn{margin-top:6px;color:var(--amber);font-weight:700;font-size:15px}
 .wxBig{font-size:30px;line-height:1}
 .qi{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
+
+#puckChoice{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+#puckChoice button{background:var(--panel2);border-radius:14px;padding:8px 4px;border:3px solid transparent;display:grid;justify-items:center;gap:2px;min-height:44px}
+#puckChoice button.on{border-color:var(--blue)}
+#puckChoice svg{width:52px;height:52px}
+#puckChoice span{font-size:13px}

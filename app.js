@@ -6,7 +6,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('navi.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('navi.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, cons: 7, price: 1.6, weather: true, mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
+const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, cons: 7, price: 1.6, weather: true, puck: 'arrow', mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
 const saveS = () => LS.set('settings', S);
 const STYLES = { day: 'https://tiles.openfreemap.org/styles/liberty', night: 'https://tiles.openfreemap.org/styles/dark' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -274,6 +274,41 @@ function remember(d) {
 const ICON_HOME = '<svg class="qi" viewBox="0 0 24 24"><path d="M3 11.5L12 4l9 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 10v10h5v-6h3v6h5V10" fill="currentColor"/></svg>';
 const ICON_WORK = '<svg class="qi" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5" fill="currentColor"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12.5h18" stroke="var(--qbg,#fff1c7)" stroke-width="1.6"/></svg>';
 const ICON_STAR = '<svg class="qi" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor"/></svg>';
+/* Fahrzeug-Symbole (von oben, Front zeigt nach oben) */
+const PUCKS = { arrow: 'Pfeil', van: 'Van schwarz', white: 'Auto weiß', red: 'Auto rot', sport: 'Sportwagen gelb' };
+function puckSVG(k) {
+  const halo = '<circle cx="26" cy="26" r="24" fill="#2f86ff2e"/>';
+  if (k === 'van') return `<svg viewBox="0 0 52 52">${halo}
+    <rect x="12" y="12" width="4" height="3" rx="1" fill="#111"/><rect x="36" y="12" width="4" height="3" rx="1" fill="#111"/>
+    <rect x="15" y="4" width="22" height="44" rx="5" fill="#141414" stroke="#fff" stroke-width="1.6"/>
+    <rect x="17" y="5.2" width="4" height="1.8" rx=".9" fill="#fff"/><rect x="31" y="5.2" width="4" height="1.8" rx=".9" fill="#fff"/>
+    <path d="M17.5 10h17l-1.5 6h-14z" fill="#6f8fae"/>
+    <rect x="18" y="17.5" width="16" height="27" rx="2" fill="#262626"/>
+    <path d="M20 19v24M32 19v24" stroke="#4a4a4a" stroke-width="1.2"/>
+    <rect x="19" y="45.2" width="14" height="1.8" rx=".9" fill="#d32f2f"/></svg>`;
+  if (k === 'white' || k === 'red' || k === 'sport') {
+    const c = { white: ['#f4f4f4', '#555'], red: ['#d32f2f', '#fff'], sport: ['#ffcc00', '#222'] }[k];
+    const len = k === 'sport' ? 34 : 38, y0 = 26 - len / 2, w = k === 'sport' ? 21 : 20, x0 = 26 - w / 2;
+    return `<svg viewBox="0 0 52 52">${halo}
+      <rect x="${x0 - 2.5}" y="${y0 + 10}" width="3" height="2.5" rx="1" fill="${c[0]}" stroke="${c[1]}" stroke-width=".6"/><rect x="${x0 + w - .5}" y="${y0 + 10}" width="3" height="2.5" rx="1" fill="${c[0]}" stroke="${c[1]}" stroke-width=".6"/>
+      <rect x="${x0}" y="${y0}" width="${w}" height="${len}" rx="${k === 'sport' ? 8 : 6}" fill="${c[0]}" stroke="${c[1]}" stroke-width="1.6"/>
+      <rect x="${x0 + 2}" y="${y0 + 1.2}" width="4" height="1.8" rx=".9" fill="#fff8c0"/><rect x="${x0 + w - 6}" y="${y0 + 1.2}" width="4" height="1.8" rx=".9" fill="#fff8c0"/>
+      <path d="M${x0 + 2.5} ${y0 + 13}h${w - 5}l-2 ${k === 'sport' ? 6 : 5}h${-(w - 9)}z" fill="#3b4f63"/>
+      <rect x="${x0 + 4}" y="${y0 + (k === 'sport' ? 19 : 18)}" width="${w - 8}" height="${k === 'sport' ? 7 : 10}" rx="2" fill="${k === 'white' ? '#e2e2e2' : c[0]}" stroke="${c[1]}" stroke-width=".5" opacity=".95"/>
+      <path d="M${x0 + 4} ${y0 + len - 7}h${w - 8}l1.5 3h${-(w - 5)}z" fill="#3b4f63"/>
+      <rect x="${x0 + 2}" y="${y0 + len - 2.6}" width="4" height="1.6" rx=".8" fill="#d32f2f"/><rect x="${x0 + w - 6}" y="${y0 + len - 2.6}" width="4" height="1.6" rx=".8" fill="#d32f2f"/></svg>`;
+  }
+  return `<svg viewBox="0 0 52 52">${halo}<path d="M26 8l12 32-12-6.5L14 40z" fill="#2f86ff" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
+}
+function setPuck(k) {
+  S.puck = PUCKS[k] ? k : 'arrow'; saveS();
+  if (meMarker) meMarker.getElement().innerHTML = puckSVG(S.puck);
+  renderPuckChoice();
+}
+function renderPuckChoice() {
+  const box = $('#puckChoice'); if (!box) return;
+  box.innerHTML = Object.entries(PUCKS).map(([k, l]) => `<button data-k="${k}" class="${k === S.puck ? 'on' : ''}">${puckSVG(k)}<span>${esc(l)}</span></button>`).join('');
+}
 /* ---------- Routing ---------- */
 async function getRoutes(pts, alt) {
   alt = alt && pts.length === 2;
@@ -629,7 +664,7 @@ function onPos(p, heading, speed, acc, fromSim) {
   me = { p, heading: heading ?? null, speed: speed ?? 0, acc: acc ?? 0 };
   if (!meMarker) {
     const el = document.createElement('div'); el.className = 'me';
-    el.innerHTML = `<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#2f86ff33"/><path d="M22 6l11 30-11-6-11 6z" fill="#2f86ff" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+    el.innerHTML = puckSVG(S.puck);
     meMarker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(p).addTo(map);
     if (follow) map.jumpTo({ center: p, zoom: 15 });
   }
@@ -727,7 +762,7 @@ async function deleteOffline() {
 /* ---------- Einstellungen ---------- */
 function openSettings() {
   $('#settings').hidden = false;
-  $('#sLimit').checked = S.limitBeep; $('#sWeather').checked = S.weather; renderFavSettings();
+  $('#sLimit').checked = S.limitBeep; $('#sWeather').checked = S.weather; renderFavSettings(); renderPuckChoice();
   $('#sVoice').checked = S.voice; $('#sCams').checked = S.cams; $('#sAvoid').checked = S.avoidMw; $('#sKey').value = S.key;
   document.querySelectorAll('#sNight button').forEach(b => b.classList.toggle('on', b.dataset.v === S.night));
   $('#keyState').textContent = S.key ? 'Schlüssel ist gespeichert.' : 'Kein Schlüssel eingetragen.';
@@ -1204,6 +1239,7 @@ function init() {
   $('#favCancel').onclick = () => $('#favDlg').hidden = true;
   $('#favList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const f = favs(); f.splice(+b.dataset.i, 1); LS.set('favs', f); renderFavSettings(); renderQuick(); };
   $('#sLimit').onchange = e => { S.limitBeep = e.target.checked; saveS(); };
+  $('#puckChoice').onclick = e => { const b = e.target.closest('button'); if (b) setPuck(b.dataset.k); };
   $('#sWeather').onchange = e => { S.weather = e.target.checked; saveS(); renderWx(); if (S.weather && route) loadWeather(route); };
 
   $('#btnStart').onclick = () => { if (!me) { toast('Warte auf GPS. Zum Ausprobieren geht die Probefahrt.'); return; } if (dist(me.p, route.coords[0]) > 200) { chooseDest(dest).then(() => startNav(false)); return; } startNav(false); };
