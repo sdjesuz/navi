@@ -219,7 +219,7 @@ function camIcon(id) {
     g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 3; g.shadowOffsetY = 1;
     g.beginPath(); g.arc(50, 17, 15, 0, 7); g.fillStyle = '#fff'; g.fill(); g.shadowColor = 'transparent';
     g.beginPath(); g.arc(50, 17, 12.2, 0, 7); g.lineWidth = 4.6; g.strokeStyle = '#d32f2f'; g.stroke();
-    g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${max >= 100 ? 10 : 12}px system-ui,sans-serif`; g.fillText(String(max), 50, 17.5);
+    g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${max >= 100 ? 9 : 12}px system-ui,sans-serif`; g.fillText(String(max), 50, 17.5);
   }
   return { width: W, height: H, data: new Uint8Array(g.getImageData(0, 0, W, H).data.buffer) };
 }
