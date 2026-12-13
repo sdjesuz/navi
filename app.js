@@ -164,7 +164,7 @@ function addLayers() {
   map.addLayer({ id: 'cams', type: 'symbol', source: 'cams', layout: {
     'icon-image': ['concat', ['case', ['==', ['get', 'sc'], 1], 'sc', 'cam'], ['case', ['>', ['get', 'max'], 0], ['concat', '-', ['to-string', ['get', 'max']]], '']],
     'icon-size': ['interpolate', ['linear'], ['zoom'], 9, 0.55, 13, 0.8, 16, 1], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
-  drawRoute(); drawAlts(); drawCams(); applyTraffic(); applyMapType();
+  drawRoute(); drawAlts(); drawCams(); applyTraffic(); applyMapType(); applyPuck3d();
 }
 const BM = (layer, ext) => [`https://mapsneu.wien.gv.at/basemap/${layer}/normal/google3857/{z}/{y}/{x}.${ext}`];
 const AT_BOUNDS = [9.3, 46.3, 17.3, 49.1];
@@ -289,9 +289,10 @@ const ICON_HOME = '<svg class="qi" viewBox="0 0 24 24"><path d="M3 11.5L12 4l9 7
 const ICON_WORK = '<svg class="qi" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5" fill="currentColor"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12.5h18" stroke="var(--qbg,#fff1c7)" stroke-width="1.6"/></svg>';
 const ICON_STAR = '<svg class="qi" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor"/></svg>';
 /* Fahrzeug-Symbole (von oben, Front zeigt nach oben) */
-const PUCKS = { arrow: 'Pfeil', van: 'Van schwarz', white: 'Auto weiß', red: 'Auto rot', sport: 'Sportwagen gelb' };
+const PUCKS = { arrow: 'Pfeil', van: 'Van schwarz', white: 'Auto weiß', red: 'Auto rot', sport: 'Sportwagen gelb', van3d: 'Van 3D' };
 function puckSVG(k) {
   const halo = '<circle cx="26" cy="26" r="24" fill="#2f86ff2e"/>';
+  if (k === 'van3d') return puckSVG('van').replace('</svg>', '<rect x="27" y="33" width="22" height="14" rx="4" fill="#2f86ff"/><text x="38" y="44" font-size="11" font-weight="800" text-anchor="middle" fill="#fff" font-family="system-ui">3D</text></svg>');
   if (k === 'van') return `<svg viewBox="0 0 52 52">${halo}
     <rect x="12" y="12" width="4" height="3" rx="1" fill="#111"/><rect x="36" y="12" width="4" height="3" rx="1" fill="#111"/>
     <rect x="15" y="4" width="22" height="44" rx="5" fill="#141414" stroke="#fff" stroke-width="1.6"/>
@@ -317,11 +318,100 @@ function puckSVG(k) {
 function setPuck(k) {
   S.puck = PUCKS[k] ? k : 'arrow'; saveS();
   if (meMarker) meMarker.getElement().innerHTML = puckSVG(S.puck);
-  renderPuckChoice();
+  renderPuckChoice(); applyPuck3d();
 }
 function renderPuckChoice() {
   const box = $('#puckChoice'); if (!box) return;
   box.innerHTML = Object.entries(PUCKS).map(([k, l]) => `<button data-k="${k}" class="${k === S.puck ? 'on' : ''}">${puckSVG(k)}<span>${esc(l)}</span></button>`).join('');
+}
+/* ---------- 3D-Van (three.js, eigenes Modell im Vito-Stil) ---------- */
+let THREEmod = null, van3dFail = false;
+async function threeLib() {
+  if (!THREEmod) THREEmod = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js');
+  return THREEmod;
+}
+/* Modell in Metern: x rechts, y vorne, z oben; Mitte des Fahrzeugs am Boden */
+function buildVan(T) {
+  const g = new T.Group(), L = 5.14, W = 1.93, hl = L / 2;
+  const paint = new T.MeshPhongMaterial({ color: 0x151515, specular: 0x8a8a8a, shininess: 70, side: T.DoubleSide });
+  const glass = new T.MeshPhongMaterial({ color: 0x203347, specular: 0xbfd6ff, shininess: 120, side: T.DoubleSide });
+  const dark = new T.MeshPhongMaterial({ color: 0x050505, shininess: 10, side: T.DoubleSide });
+  const chrome = new T.MeshPhongMaterial({ color: 0x9aa3ab, specular: 0xffffff, shininess: 90 });
+  const box = (w, l, h, x, y, z, m) => { const b = new T.Mesh(new T.BoxGeometry(w, l, h), m); b.position.set(x, y, z); g.add(b); return b; };
+  // Karosserie: Seitenprofil (y, z) entlang der Breite ausgezogen
+  const prof = [[-hl, 0.42], [-hl, 1.86], [0.95, 1.9], [1.78, 1.12], [2.42, 0.98], [hl, 0.78], [hl, 0.42]];
+  const sh = new T.Shape(); prof.forEach(([y, z], i) => i ? sh.lineTo(y, z) : sh.moveTo(y, z)); sh.closePath();
+  const bg = new T.ExtrudeGeometry(sh, { depth: W - 0.16, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 3, curveSegments: 4 });
+  const pos = bg.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const u = pos.getX(i), v = pos.getY(i), w = pos.getZ(i); pos.setXYZ(i, w - (W - 0.16) / 2, u, v); }
+  bg.computeVertexNormals(); g.add(new T.Mesh(bg, paint));
+  g.add(new T.LineSegments(new T.EdgesGeometry(bg, 30), new T.LineBasicMaterial({ color: 0x6a7480 })));
+  // Windschutzscheibe
+  const a = Math.atan2(1.12 - 1.9, 1.78 - 0.95), len = Math.hypot(1.78 - 0.95, 1.12 - 1.9);
+  const ws = box(W - 0.2, len * 0.92, 0.03, 0, (0.95 + 1.78) / 2 + 0.06, (1.9 + 1.12) / 2 + 0.07, glass); ws.rotation.x = a;
+  // Seitenfenster (Fahrer, Fond) und Heckscheibe
+  for (const sx of [-1, 1]) {
+    box(0.03, 0.78, 0.5, sx * (W / 2 + 0.005), 0.45, 1.5, glass);
+    box(0.03, 2.5, 0.48, sx * (W / 2 + 0.005), -1.05, 1.52, glass);
+    box(0.035, 0.08, 0.52, sx * (W / 2 + 0.01), -0.05, 1.5, paint);
+  }
+  box(W - 0.45, 0.03, 0.5, 0, -hl - 0.075, 1.5, glass);
+  // Dachreling
+  for (const sx of [-1, 1]) box(0.05, 3.1, 0.05, sx * 0.72, -0.75, 1.99, chrome);
+  // Kühlergrill, Scheinwerfer, Rückleuchten, Stoßstangen
+  box(1.0, 0.04, 0.22, 0, hl + 0.075, 0.68, dark);
+  box(0.16, 0.03, 0.03, 0, hl + 0.09, 0.69, chrome);
+  const head = new T.MeshBasicMaterial({ color: 0xf4f8ff }), tail = new T.MeshBasicMaterial({ color: 0xe0201b });
+  for (const sx of [-1, 1]) { box(0.42, 0.05, 0.13, sx * 0.66, hl + 0.06, 0.82, head); box(0.1, 0.05, 0.55, sx * 0.86, -hl - 0.075, 1.05, tail); }
+  box(W + 0.04, 0.12, 0.2, 0, hl + 0.04, 0.48, dark); box(W + 0.04, 0.12, 0.2, 0, -hl - 0.04, 0.48, dark);
+  box(0.06, L - 0.3, 0.14, -W / 2 - 0.03, 0, 0.5, dark); box(0.06, L - 0.3, 0.14, W / 2 + 0.03, 0, 0.5, dark);
+  // Spiegel
+  for (const sx of [-1, 1]) box(0.22, 0.1, 0.16, sx * (W / 2 + 0.12), 1.5, 1.25, paint);
+  // Räder
+  const tyre = new T.CylinderGeometry(0.34, 0.34, 0.24, 20), rim = new T.CylinderGeometry(0.2, 0.2, 0.25, 14);
+  for (const y of [1.6, -1.62]) for (const sx of [-1, 1]) {
+    const t = new T.Mesh(tyre, dark); t.rotation.z = Math.PI / 2; t.position.set(sx * 0.84, y, 0.34); g.add(t);
+    const r = new T.Mesh(rim, chrome); r.rotation.z = Math.PI / 2; r.position.set(sx * 0.84, y, 0.34); g.add(r);
+  }
+  // weicher Schatten
+  const shd = new T.Mesh(new T.CircleGeometry(1, 32), new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false }));
+  shd.scale.set(1.25, 2.9, 1); shd.position.z = 0.02; g.add(shd);
+  g.add(new T.HemisphereLight(0xffffff, 0x404040, 1.6));
+  const sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(-3, -4, 8); g.add(sun);
+  const fill = new T.DirectionalLight(0xffffff, 0.8); fill.position.set(4, 6, 3); g.add(fill);
+  return g;
+}
+let van3dHead = 0;
+function van3dLayer(T) {
+  return {
+    id: 'van3d', type: 'custom', renderingMode: '3d',
+    onAdd(m, gl) {
+      this.cam = new T.Camera(); this.scene = new T.Scene(); this.scene.add(buildVan(T));
+      this.renderer = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
+      this.renderer.autoClear = false;
+    },
+    render(gl, arg) {
+      if (!me) return;
+      const mat = arg && arg.defaultProjectionData ? arg.defaultProjectionData.mainMatrix : arg;
+      if (me.heading != null && (me.speed || 0) > 0.8) van3dHead = me.heading;
+      const mc = maplibregl.MercatorCoordinate.fromLngLat(me.p, 0), z = map.getZoom();
+      const mpp = 40075016.686 * Math.cos(rad(me.p[1])) / (512 * 2 ** z);
+      const s = mc.meterInMercatorCoordinateUnits() * Math.max(1, 85 * mpp / 5.14);
+      const M = new T.Matrix4().fromArray(mat);
+      const Lm = new T.Matrix4().makeTranslation(mc.x, mc.y, mc.z).multiply(new T.Matrix4().makeScale(s, -s, s)).multiply(new T.Matrix4().makeRotationZ(-rad(van3dHead)));
+      this.cam.projectionMatrix = M.multiply(Lm);
+      this.renderer.resetState(); this.renderer.clearDepth(); this.renderer.render(this.scene, this.cam);
+    }
+  };
+}
+function applyPuck3d() {
+  const want = S.puck === 'van3d' && !van3dFail;
+  if (meMarker) meMarker.getElement().style.visibility = want ? 'hidden' : '';
+  if (!map || !map.getLayer) return;
+  if (!want) { if (map.getLayer('van3d')) map.removeLayer('van3d'); return; }
+  if (map.getLayer('van3d') || !map.isStyleLoaded()) return;
+  threeLib().then(T => { if (S.puck === 'van3d' && !map.getLayer('van3d')) { map.addLayer(van3dLayer(T)); map.triggerRepaint(); } })
+    .catch(e => { console.warn(e); van3dFail = true; toast('3D-Van geht auf diesem Gerät nicht, nehme den flachen Van'); setPuck('van'); });
 }
 /* ---------- Routing ---------- */
 async function getRoutes(pts, alt) {
@@ -703,8 +793,10 @@ function onPos(p, heading, speed, acc, fromSim) {
     el.innerHTML = puckSVG(S.puck);
     meMarker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(p).addTo(map);
     if (follow) map.jumpTo({ center: p, zoom: 15 });
+    applyPuck3d();
   }
   meMarker.setLngLat(p); if (me.heading != null) meMarker.setRotation(me.heading);
+  if (S.puck === 'van3d' && map.getLayer('van3d')) map.triggerRepaint();
   $('#speed b').textContent = Math.round((me.speed || 0) * 3.6);
   $('#gpsState').textContent = fromSim ? 'Probefahrt' : `GPS bereit · Genauigkeit ±${Math.round(acc || 0)} m`;
   if (nav && route) progress();
