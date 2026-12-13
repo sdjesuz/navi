@@ -396,7 +396,7 @@ function van3dLayer(T) {
       if (me.heading != null && (me.speed || 0) > 0.8) van3dHead = me.heading;
       const mc = maplibregl.MercatorCoordinate.fromLngLat(me.p, 0), z = map.getZoom();
       const mpp = 40075016.686 * Math.cos(rad(me.p[1])) / (512 * 2 ** z);
-      const s = mc.meterInMercatorCoordinateUnits() * Math.max(1, 85 * mpp / 5.14);
+      const s = mc.meterInMercatorCoordinateUnits() * Math.max(1, 43 * mpp / 5.14);
       const M = new T.Matrix4().fromArray(mat);
       const Lm = new T.Matrix4().makeTranslation(mc.x, mc.y, mc.z).multiply(new T.Matrix4().makeScale(s, -s, s)).multiply(new T.Matrix4().makeRotationZ(-rad(van3dHead)));
       this.cam.projectionMatrix = M.multiply(Lm);
