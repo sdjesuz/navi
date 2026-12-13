@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div id="map"></div>
@@ -27,6 +27,14 @@
   <div id="bNext" hidden></div>
   <div id="lanes" hidden></div>
 </div>
+
+<!-- Routenleiste rechts (während der Fahrt) -->
+<div id="rbar" hidden>
+  <div id="rbTop"><b id="rbEta">--:--</b><span id="rbKm"></span><span id="rbDelay" hidden></span></div>
+  <div id="rbTrack"><div class="rbLine"></div><div id="rbItems"></div><i class="rbDest"><svg viewBox="0 0 24 24"><path d="M5 21V3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 4h13l-3 4.5 3 4.5H6z" fill="#e53935"/></svg></i></div>
+  <div id="rbNext"></div>
+</div>
+<div id="rbPop" hidden></div>
 
 <!-- Warnungen (Blitzer, Stau) -->
 <div id="alerts"></div>
@@ -83,6 +91,7 @@
     <div id="pStops"></div>
     <div id="pRoutes"></div>
     <div id="pWeather" hidden></div>
+    <div id="pWarn" hidden></div>
     <div class="row">
       <button id="btnStart" class="primary">Los geht's</button>
       <button id="btnSim" class="ghost">Probefahrt</button>
@@ -123,6 +132,19 @@
         <button data-v="auto">Automatisch</button><button data-v="day">Tag</button><button data-v="night">Nacht</button>
       </div>
       <label class="sw"><input type="checkbox" id="sAvoid"><span>Autobahnen meiden</span></label>
+    </section>
+
+    <section>
+      <h3>Fahrweise</h3>
+      <div class="comfort"><span>Schnell</span><input type="range" id="sComfort" min="0" max="3" step="1" aria-label="Schnell bis Entspannt"><span>Entspannt</span></div>
+      <p class="hint" id="sComfortTxt"></p>
+    </section>
+
+    <section>
+      <h3>Fahrzeug</h3>
+      <div class="seg wrap" id="sVehicle"><button data-v="car">PKW</button><button data-v="van">Transporter</button><button data-v="camper">Wohnmobil</button><button data-v="trailer">Anhänger</button><button data-v="low">Tiefergelegt</button></div>
+      <div id="vDims" class="costRow dims" hidden><label>Höhe<input id="vH" inputmode="decimal"> m</label><label>Breite<input id="vW" inputmode="decimal"> m</label><label>Länge<input id="vL" inputmode="decimal"> m</label><label>Gewicht<input id="vT" inputmode="decimal"> t</label></div>
+      <p class="hint" id="sVehTxt"></p>
     </section>
 
     <section>
@@ -176,7 +198,7 @@
       <div class="row"><button id="btnClearHist" class="ghost">Verlauf löschen</button><button id="btnClearHome" class="ghost">Zuhause löschen</button></div>
     </section>
 
-    <p class="hint small">Karte © OpenStreetMap-Mitwirkende, OpenFreeMap · Suche: Photon · Routen: OSRM oder TomTom · Blitzer aus OpenStreetMap, ohne Gewähr.</p>
+    <p class="hint small">Karte © OpenStreetMap-Mitwirkende, OpenFreeMap · Suche: Photon · Routen: OSRM, TomTom oder Valhalla (FOSSGIS) · Blitzer aus OpenStreetMap, ohne Gewähr.</p>
   </div>
 </div>
 
@@ -208,10 +230,10 @@
 
 <div id="poi" hidden>
   <div class="panel">
-    <header><div class="seg" id="poiTabs"><button data-k="fuel">Tankstellen</button><button data-k="rest">Raststätten</button></div><button id="poiClose" class="iconBtn" aria-label="Schließen">✕</button></header>
+    <header><div class="seg" id="poiTabs"><button data-k="fuel">Tanken</button><button data-k="shop">Super&shy;markt</button><button data-k="wc">WC</button><button data-k="cafe">Kaffee</button><button data-k="rest">Rasten</button></div><button id="poiClose" class="iconBtn" aria-label="Schließen">✕</button></header>
     <div class="seg" id="poiFuel"><button data-f="DIE">Diesel</button><button data-f="SUP">Super</button><button data-f="GAS">Erdgas</button></div>
     <div id="poiList"></div>
-    <p class="hint small">Spritpreise in Österreich von E-Control, ohne Gewähr. Während der Navigation werden nur Stationen entlang der Route gezeigt.</p>
+    <p class="hint small">Spritpreise in Österreich von E-Control, ohne Gewähr. Während der Navigation siehst du nur Orte auf dem Weg, sortiert nach Umweg (höchstens 3 Minuten). „rechts“ heißt auf deiner Fahrbahnseite. Öffnungszeiten aus OpenStreetMap, ohne Gewähr.</p>
   </div>
 </div>
 
@@ -225,6 +247,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>
