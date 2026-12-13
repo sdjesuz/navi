@@ -220,3 +220,12 @@ body.light #stats{background:#0005}
 .costRow label{display:flex;align-items:center;gap:6px;color:var(--mute)}
 .costRow input{width:72px;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
 @media (min-width:700px){#stats .panel{width:460px;margin-left:10px;border-radius:22px;margin-bottom:10px}}
+
+#pWeather{margin-top:8px}
+.wxRow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.wx{flex:none;background:var(--panel2);border-radius:10px;padding:5px 9px;text-align:center;line-height:1.2}
+.wx b{display:block;font-size:15px;white-space:nowrap}.wx small{color:var(--mute);font-size:12px}
+.wx.bad{background:#5a3a00;color:#ffd666}body.light .wx.bad{background:#fff1c7;color:#6b4a00}
+.wxWarn{margin-top:6px;color:var(--amber);font-weight:700;font-size:15px}
+.wxBig{font-size:30px;line-height:1}
+.qi{width:20px;height:20px;vertical-align:-4px;margin-right:6px}

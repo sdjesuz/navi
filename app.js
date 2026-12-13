@@ -6,7 +6,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('navi.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('navi.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, cons: 7, price: 1.6, mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
+const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, cons: 7, price: 1.6, weather: true, mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
 const saveS = () => LS.set('settings', S);
 const STYLES = { day: 'https://tiles.openfreemap.org/styles/liberty', night: 'https://tiles.openfreemap.org/styles/dark' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -262,7 +262,7 @@ function renderQuick() {
   const home = LS.get('home', null), rec = LS.get('recent', []).slice(0, 6);
   const pk = LS.get('parked', null);
   const items = (pk ? [{ park: true }] : []).concat(home ? [{ ...home, home: true }] : [], favs().map(f => ({ ...f, fav: true })), rec, [{ parkHere: true }, { stats: true }]);
-  $('#quick').innerHTML = items.map((r, i) => `<button data-i="${i}" class="${r.home ? 'home' : r.fav ? 'fav' : r.park ? 'park' : (r.parkHere || r.stats) ? 'tool' : ''}">${r.park ? '<i>P</i> Zum Auto' + (me ? ' · ' + esc(fmtD(dist(me.p, pk.p))) : '') : r.parkHere ? '<i>P</i> Hier geparkt' : r.stats ? 'Fahrten' : r.home ? 'Nach Hause' : r.fav ? '★ ' + esc(r.label) : esc(r.name)}</button>`).join('');
+  $('#quick').innerHTML = items.map((r, i) => `<button data-i="${i}" class="${r.home ? 'home' : r.fav ? 'fav' : r.park ? 'park' : (r.parkHere || r.stats) ? 'tool' : ''}">${r.park ? '<i>P</i> Zum Auto' + (me ? ' · ' + esc(fmtD(dist(me.p, pk.p))) : '') : r.parkHere ? '<i>P</i> Hier geparkt' : r.stats ? 'Fahrten' : r.home ? ICON_HOME + 'Nach Hause' : r.fav ? (/^arbeit$/i.test(r.label) ? ICON_WORK : ICON_STAR) + esc(r.label) : esc(r.name)}</button>`).join('');
   $('#quick').onclick = e => { const b = e.target.closest('button'); if (!b) return; const it = items[+b.dataset.i];
     if (it.park) goParked(); else if (it.parkHere) { if (me) setParked(me.p); else toast('Noch kein GPS'); } else if (it.stats) openStats(); else chooseDest(it); };
 }
@@ -271,6 +271,9 @@ function remember(d) {
   rec.unshift({ name: d.name, sub: d.sub || '', p: d.p }); LS.set('recent', rec.slice(0, 10)); renderQuick();
 }
 
+const ICON_HOME = '<svg class="qi" viewBox="0 0 24 24"><path d="M3 11.5L12 4l9 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 10v10h5v-6h3v6h5V10" fill="currentColor"/></svg>';
+const ICON_WORK = '<svg class="qi" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5" fill="currentColor"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12.5h18" stroke="var(--qbg,#fff1c7)" stroke-width="1.6"/></svg>';
+const ICON_STAR = '<svg class="qi" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor"/></svg>';
 /* ---------- Routing ---------- */
 async function getRoutes(pts, alt) {
   alt = alt && pts.length === 2;
@@ -509,7 +512,7 @@ async function computeRoutes() {
 let routes = [];
 function pickRoute(k) {
   if (!routes[k]) return;
-  setRoute(routes[k]); drawAlts();
+  setRoute(routes[k]); drawAlts(); renderWx(); loadWeather(routes[k]);
   const best = routes[0].time;
   $('#pRoutes').innerHTML = routes.map((r, i) => {
     const extra = i === 0 ? 'Schnellste' : `+${fmtDur(r.time - best)}`;
@@ -521,6 +524,7 @@ function drawAlts() {
   src.setData(nav ? empty : { type: 'FeatureCollection', features: routes.map((r, i) => r === route ? null : { type: 'Feature', properties: { k: i }, geometry: { type: 'LineString', coordinates: r.coords } }).filter(Boolean) });
 }
 function setRoute(r) {
+  if (nav && route && route.wx && !r.wx) r.wx = route.wx.map(h => ({ ...h }));
   route = r; lastIdx = 0; stepIdx = 0; announced = {}; offCount = 0; jamWarned.clear();
   drawRoute(); camsForRoute(r);
 }
@@ -612,7 +616,7 @@ function progress() {
       say(t); announced[stepIdx] = 2;
     }
   }
-  checkCams(s); checkJams(s); checkSection(s); showAlerts();
+  checkCams(s); checkJams(s); checkSection(s); checkWeather(s); showAlerts();
   if (remain < 25 || (st.m === 'arr' && d < 20)) { if ((announced[stepIdx] || 0) < 2) say('Sie haben Ihr Ziel erreicht'); stopNav(true); return; }
   if (S.key && Date.now() - lastTrafficCheck > 240000) trafficCheck(tLeft);
 }
@@ -723,7 +727,7 @@ async function deleteOffline() {
 /* ---------- Einstellungen ---------- */
 function openSettings() {
   $('#settings').hidden = false;
-  $('#sLimit').checked = S.limitBeep; renderFavSettings();
+  $('#sLimit').checked = S.limitBeep; $('#sWeather').checked = S.weather; renderFavSettings();
   $('#sVoice').checked = S.voice; $('#sCams').checked = S.cams; $('#sAvoid').checked = S.avoidMw; $('#sKey').value = S.key;
   document.querySelectorAll('#sNight button').forEach(b => b.classList.toggle('on', b.dataset.v === S.night));
   $('#keyState').textContent = S.key ? 'Schlüssel ist gespeichert.' : 'Kein Schlüssel eingetragen.';
@@ -1006,6 +1010,68 @@ function renderStats() {
 }
 function openStats() { $('#stats').hidden = false; renderStats(); }
 
+/* ---------- Wetter auf der Route (Open-Meteo) ---------- */
+let wxReq = 0, lastWx = 0;
+function wxIcon(code, snow, t) {
+  if (code >= 95) return '⛈'; if (snow > 0 || (code >= 71 && code <= 77) || code === 85 || code === 86) return '❄';
+  if ([56, 57, 66, 67].includes(code)) return '🧊'; if (code >= 51) return '🌧'; if (code === 45 || code === 48) return '🌫';
+  if (code >= 2) return '☁'; return '☀';
+}
+function wxHazard(h) {
+  if ([56, 57, 66, 67].includes(h.code)) return 'Eisregen, Glatteis';
+  if (h.snow > 0.2) return h.t <= 1 ? 'Schneefall, Glättegefahr' : 'Schneefall';
+  if (h.t <= 1 && h.rain > 0.1) return 'Glättegefahr';
+  if (h.code >= 95) return 'Gewitter';
+  if (h.gust >= 70) return 'Sturmböen';
+  if (h.rain >= 4) return 'Starkregen';
+  if (h.code === 45 || h.code === 48) return 'Nebel';
+  if (h.t <= 0) return 'Frost, Glätte möglich';
+  return '';
+}
+async function loadWeather(r, sFrom = 0) {
+  if (!S.weather || !r) return;
+  const id = ++wxReq, len = r.len, pts = [];
+  const step = Math.max(8000, (len - sFrom) / 9);
+  for (let s = sFrom; s < len; s += step) pts.push(s);
+  if (!pts.length || len - pts[pts.length - 1] > 2000) pts.push(len); else pts[pts.length - 1] = len;
+  const P = pts.map(s => pointAt(r, s).p);
+  try {
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${P.map(p => p[1].toFixed(3)).join(',')}&longitude=${P.map(p => p[0].toFixed(3)).join(',')}&hourly=temperature_2m,precipitation,snowfall,weather_code,wind_gusts_10m&timezone=UTC&forecast_days=2`;
+    const res = await fetch(u); if (!res.ok) throw new Error('wetter ' + res.status);
+    let j = await res.json(); if (!Array.isArray(j)) j = [j];
+    if (id !== wxReq || r !== route) return;
+    const sNow = sFrom;
+    r.wx = j.map((w, i) => {
+      const s = pts[i], eta = Date.now() + r.time * ((s - sNow) / len) * 1000;
+      const hrs = w.hourly.time.map(t => Date.parse(t + 'Z')); let k = 0, best = 1e15;
+      hrs.forEach((t, n) => { const d = Math.abs(t - eta); if (d < best) { best = d; k = n; } });
+      const H = w.hourly, h = { s, eta, t: Math.round(H.temperature_2m[k]), rain: H.precipitation[k] || 0, snow: H.snowfall[k] || 0, code: H.weather_code[k] || 0, gust: H.wind_gusts_10m[k] || 0 };
+      h.icon = wxIcon(h.code, h.snow, h.t); h.haz = wxHazard(h); return h;
+    });
+    lastWx = Date.now(); renderWx();
+  } catch (e) { console.warn(e); }
+}
+function renderWx() {
+  const box = $('#pWeather'); if (!box) return;
+  if (!S.weather || !route || !route.wx || nav) { box.hidden = true; return; }
+  const haz = route.wx.find(h => h.haz);
+  box.hidden = false;
+  box.innerHTML = `<div class="wxRow">${route.wx.map(h => `<span class="wx${h.haz ? ' bad' : ''}"><b>${h.icon} ${h.t}°</b><small>${h.s < 500 ? 'jetzt' : fmtClock(new Date(h.eta))}</small></span>`).join('')}</div>` +
+    (haz ? `<div class="wxWarn">Achtung: ${esc(haz.haz)} ab km ${Math.round(haz.s / 1000)}, ca. ${fmtClock(new Date(haz.eta))}</div>` : '');
+}
+function checkWeather(s) {
+  delete alertsOn.wx;
+  if (!S.weather || !nav || !route) return;
+  if (Date.now() - lastWx > 600000 && !sim) { lastWx = Date.now(); loadWeather(route, s); }
+  if (!route.wx) return;
+  const h = route.wx.find(x => x.haz && x.s - s > -3000 && x.s - s < 8000);
+  if (!h) return;
+  const d = Math.max(0, h.s - s);
+  alertsOn.wx = { cls: 'jam', icon: `<span class="wxBig">${h.icon}</span>`, title: d > 300 ? `${h.haz} in ${fmtD(d)}` : h.haz, sub: `${h.t} °C · vorsichtig fahren` };
+  const key = 'wx' + Math.round(h.s);
+  if (!warned.has(key)) { warned.add(key); say(`Achtung, ${h.haz}${d > 300 ? ' ' + spokenDist(d).toLowerCase() : ''}, ${h.t} Grad`); }
+}
+
 /* ---------- Übertragen auf anderes Gerät ---------- */
 const r5 = p => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5];
 const slim = d => d && { name: d.name, sub: d.sub || '', p: r5(d.p) };
@@ -1138,6 +1204,7 @@ function init() {
   $('#favCancel').onclick = () => $('#favDlg').hidden = true;
   $('#favList').onclick = e => { const b = e.target.closest('button'); if (!b) return; const f = favs(); f.splice(+b.dataset.i, 1); LS.set('favs', f); renderFavSettings(); renderQuick(); };
   $('#sLimit').onchange = e => { S.limitBeep = e.target.checked; saveS(); };
+  $('#sWeather').onchange = e => { S.weather = e.target.checked; saveS(); renderWx(); if (S.weather && route) loadWeather(route); };
 
   $('#btnStart').onclick = () => { if (!me) { toast('Warte auf GPS. Zum Ausprobieren geht die Probefahrt.'); return; } if (dist(me.p, route.coords[0]) > 200) { chooseDest(dest).then(() => startNav(false)); return; } startNav(false); };
   $('#btnSim').onclick = () => startNav(true);
