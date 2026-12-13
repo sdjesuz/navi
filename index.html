@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <div id="map"></div>
@@ -150,6 +150,11 @@
     </section>
 
     <section>
+      <h3>Fahrten</h3>
+      <div class="row"><button id="btnStats" class="primary">Fahrtstatistik öffnen</button></div>
+    </section>
+
+    <section>
       <h3>Favoriten</h3>
       <div id="favList"></div>
     </section>
@@ -169,6 +174,21 @@
 </div>
 
 <div id="toast" hidden></div>
+
+<div id="stats" hidden>
+  <div class="panel">
+    <header><h2>Fahrten</h2><button id="statClose" class="iconBtn" aria-label="Schließen">✕</button></header>
+    <div class="seg" id="statTabs"><button data-r="week">Woche</button><button data-r="month">Monat</button><button data-r="year">Jahr</button></div>
+    <div id="statTiles"></div>
+    <div id="statBars"></div>
+    <h3>Letzte Fahrten</h3>
+    <div id="statList"></div>
+    <h3>Spritkosten</h3>
+    <div class="costRow"><label>Verbrauch<input id="stCons" inputmode="decimal"> l/100 km</label><label>Preis<input id="stPrice" inputmode="decimal"> €/l</label></div>
+    <p class="hint small">Der Preis wird bei der Tankstellensuche automatisch auf den günstigsten gefundenen gesetzt. Fahrten werden erfasst, solange die App offen ist. Am Fahrtende merkt sich die App automatisch, wo dein Auto steht.</p>
+    <div class="row"><button id="stClear" class="ghost">Alle Fahrten löschen</button><button id="stClearYes" class="stop" hidden>Wirklich alle löschen</button></div>
+  </div>
+</div>
 
 <div id="favDlg" hidden>
   <div class="panel">
@@ -198,6 +218,6 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

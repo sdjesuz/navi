@@ -6,7 +6,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('navi.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('navi.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
+const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, cons: 7, price: 1.6, mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
 const saveS = () => LS.set('settings', S);
 const STYLES = { day: 'https://tiles.openfreemap.org/styles/liberty', night: 'https://tiles.openfreemap.org/styles/dark' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -139,8 +139,9 @@ function applyTheme() {
 }
 const empty = { type: 'FeatureCollection', features: [] };
 function addLayers() {
-  for (const id of ['alts', 'route', 'jams', 'cams']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
+  for (const id of ['walk', 'alts', 'route', 'jams', 'cams']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
   const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 10, a, 17, b];
+  map.addLayer({ id: 'walk', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#7b4dff', 'line-width': w(3, 7), 'line-dasharray': [0.2, 2] } });
   map.addLayer({ id: 'alts-case', type: 'line', source: 'alts', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#5a6875', 'line-width': w(7, 18) } });
   map.addLayer({ id: 'alts', type: 'line', source: 'alts', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#a9b8c6', 'line-width': w(4, 12) } });
   map.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0a3a8c', 'line-width': w(7, 20) } });
@@ -259,9 +260,11 @@ function showRecent() {
 }
 function renderQuick() {
   const home = LS.get('home', null), rec = LS.get('recent', []).slice(0, 6);
-  const items = (home ? [{ ...home, home: true }] : []).concat(favs().map(f => ({ ...f, fav: true })), rec);
-  $('#quick').innerHTML = items.map((r, i) => `<button data-i="${i}" class="${r.home ? 'home' : r.fav ? 'fav' : ''}">${r.home ? 'Nach Hause' : r.fav ? '★ ' + esc(r.label) : esc(r.name)}</button>`).join('');
-  $('#quick').onclick = e => { const b = e.target.closest('button'); if (b) chooseDest(items[+b.dataset.i]); };
+  const pk = LS.get('parked', null);
+  const items = (pk ? [{ park: true }] : []).concat(home ? [{ ...home, home: true }] : [], favs().map(f => ({ ...f, fav: true })), rec, [{ parkHere: true }, { stats: true }]);
+  $('#quick').innerHTML = items.map((r, i) => `<button data-i="${i}" class="${r.home ? 'home' : r.fav ? 'fav' : r.park ? 'park' : (r.parkHere || r.stats) ? 'tool' : ''}">${r.park ? '<i>P</i> Zum Auto' + (me ? ' · ' + esc(fmtD(dist(me.p, pk.p))) : '') : r.parkHere ? '<i>P</i> Hier geparkt' : r.stats ? 'Fahrten' : r.home ? 'Nach Hause' : r.fav ? '★ ' + esc(r.label) : esc(r.name)}</button>`).join('');
+  $('#quick').onclick = e => { const b = e.target.closest('button'); if (!b) return; const it = items[+b.dataset.i];
+    if (it.park) goParked(); else if (it.parkHere) { if (me) setParked(me.p); else toast('Noch kein GPS'); } else if (it.stats) openStats(); else chooseDest(it); };
 }
 function remember(d) {
   const rec = LS.get('recent', []).filter(r => dist(r.p, d.p) > 30);
@@ -546,7 +549,7 @@ function stopNav(arrived) {
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
   if (NATIVE && plug('KeepAwake')) plug('KeepAwake').allowSleep().catch(() => {});
   map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-  if (arrived) toast('Ziel erreicht');
+  if (arrived) { toast('Ziel erreicht'); if (!sim && trip) endTrip(); }
   cancelDest(); map.easeTo({ pitch: 0, bearing: 0, zoom: 15, duration: 600 });
 }
 function startSim() {
@@ -633,6 +636,7 @@ function onPos(p, heading, speed, acc, fromSim) {
   else { camsAround(p); limitAround(p); checkCams(0); showAlerts(); checkOverspeed(); $('#speed').hidden = (me.speed || 0) < 1.5; }
   if (follow) camFollow();
   if (!fromSim && Date.now() - (onPos.saved || 0) > 60000) { onPos.saved = Date.now(); LS.set('last', p); }
+  if (!fromSim) trackTrip(p, me.speed || 0, acc || 0, Date.now());
 }
 function camFollow() {
   if (!me) return;
@@ -809,6 +813,7 @@ async function findPOI(kind) {
   let list = [...all.values()].map(x => ({ ...x, ...placeOnRoute(x.p, s0) }));
   list = routeMode ? list.filter(x => x.ahead > 0 && x.off < 1500).sort((a, b) => a.ahead - b.ahead) : list.sort((a, b) => a.ahead - b.ahead);
   poiList = list.slice(0, 15);
+  const pr = poiList.map(x => x.price).filter(Boolean); if (pr.length && kind === 'fuel') { S.price = Math.round(Math.min(...pr) * 1000) / 1000; saveS(); }
   renderPOI(poiList.length ? '' : 'Nichts gefunden' + (navigator.onLine ? '.' : ' (offline).'));
   return poiList;
 }
@@ -884,6 +889,8 @@ async function command(raw, fromSearch) {
     else say('Es läuft gerade keine Navigation', true);
     return;
   }
+  if (/geparkt|mein auto|zum auto|wo steht/.test(t)) { if (LS.get('parked', null)) { say('Ich zeige dir dein Auto', true); goParked(); } else say('Ich habe noch keinen Parkplatz gespeichert', true); return; }
+  if (/statistik|fahrten|wie viel.*gefahren|kilometer/.test(t)) { openStats(); return; }
   const kind = /tank|sprit|diesel|benzin/.test(t) ? 'fuel' : /rast|pause|toilette|wc|kaffee/.test(t) ? 'rest' : null;
   if (kind) {
     $('#poi').hidden = false; const l = await findPOI(kind);
@@ -910,6 +917,94 @@ async function command(raw, fromSearch) {
     say(`Route zu ${d.name}`, true); goTo(d, true);
   } catch (e) { say('Die Suche geht gerade nicht', true); }
 }
+
+/* ---------- Fahrten und Parkplatz ---------- */
+let trip = LS.get('tripCur', null), parkMarker = null, walkShown = false;
+if (trip && Date.now() - trip.lastT > 15 * 60000) { trip = null; LS.set('tripCur', null); }
+function trackTrip(p, speed, acc, t) {
+  if (!trip) {
+    if (speed > 4.2 && acc < 50) trip = { start: t, p0: p, km: 0, sec: 0, max: 0, last: p, lastT: t, stopT: null };
+    return;
+  }
+  const dt = (t - trip.lastT) / 1000, d = dist(trip.last, p);
+  if (dt > 0 && acc < 40 && d < dt * 70) { trip.km += d / 1000; if (speed > 1.5) trip.sec += dt; trip.last = p; }
+  trip.lastT = t; trip.max = Math.max(trip.max, speed * 3.6);
+  if (speed < 1) { if (!trip.stopT) trip.stopT = t; else if (t - trip.stopT > 300000) endTrip(); } else trip.stopT = null;
+  if (t - (trackTrip.saved || 0) > 20000) { trackTrip.saved = t; LS.set('tripCur', trip); }
+}
+async function placeName(p) {
+  try { const r = await fetch(`https://photon.komoot.io/reverse?lon=${p[0]}&lat=${p[1]}&lang=de`); const j = await r.json(); if (j.features && j.features[0]) { const l = photonLabel(j.features[0]); return l.sub ? `${l.name}, ${l.sub.split(',')[0]}` : l.name; } } catch (e) {}
+  return '';
+}
+async function endTrip() {
+  const tr = trip; trip = null; LS.set('tripCur', null); if (!tr) return;
+  if (tr.km < 0.3) return;
+  setParked(tr.last, true);
+  const rec = { start: tr.start, end: tr.lastT, km: Math.round(tr.km * 100) / 100, sec: Math.round(tr.sec), max: Math.round(tr.max), a: r5(tr.p0), b: r5(tr.last), from: '', to: '' };
+  const trips = LS.get('trips', []); trips.push(rec); LS.set('trips', trips.slice(-2000));
+  rec.from = await placeName(tr.p0); rec.to = await placeName(tr.last);
+  const t2 = LS.get('trips', []); const i = t2.findIndex(x => x.start === rec.start); if (i >= 0) { t2[i] = rec; LS.set('trips', t2); }
+}
+function setParked(p, auto) {
+  LS.set('parked', { p: r5(p), t: Date.now() }); drawParked(); renderQuick();
+  if (!auto) toast('Parkplatz gemerkt');
+}
+function drawParked() {
+  const pk = LS.get('parked', null);
+  if (parkMarker) { parkMarker.remove(); parkMarker = null; }
+  if (!pk || !map) return;
+  const el = document.createElement('div'); el.className = 'parkPin'; el.textContent = 'P';
+  el.onclick = e => { e.stopPropagation(); goParked(); };
+  parkMarker = new maplibregl.Marker({ element: el }).setLngLat(pk.p).addTo(map);
+}
+async function goParked() {
+  const pk = LS.get('parked', null); if (!pk) return;
+  follow = false; document.body.classList.remove('follow');
+  const from = me ? me.p : null;
+  if (!from) { map.flyTo({ center: pk.p, zoom: 17 }); return; }
+  const d = dist(from, pk.p);
+  toast(`Dein Auto steht ${fmtD(d)} entfernt` + (pk.t ? `, geparkt ${new Date(pk.t).toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''), 5000);
+  let line = [from, pk.p];
+  try {
+    const r = await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/driving/${from[0]},${from[1]};${pk.p[0]},${pk.p[1]}?overview=full&geometries=geojson`);
+    const j = await r.json(); if (j.routes && j.routes[0]) { line = j.routes[0].geometry.coordinates; toast(`Zu Fuß ${fmtD(j.routes[0].distance)}, ca. ${fmtDur(j.routes[0].duration)}`, 5000); }
+  } catch (e) {}
+  const src = map.getSource('walk'); if (src) src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: line } });
+  walkShown = true;
+  const b = line.reduce((bb, c) => bb.extend(c), new maplibregl.LngLatBounds(line[0], line[0]));
+  map.fitBounds(b, { padding: { top: 100, bottom: $('#sheet').offsetHeight + 40, left: 50, right: 90 }, maxZoom: 18, pitch: 0, bearing: 0 });
+}
+function clearWalk() { if (!walkShown) return; walkShown = false; const src = map.getSource('walk'); if (src) src.setData(empty); }
+
+/* ---------- Statistik ---------- */
+let statRange = 'week';
+function statWindow(range) {
+  const now = new Date(), d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (range === 'week') { const wd = (d0.getDay() + 6) % 7; const a = new Date(d0); a.setDate(a.getDate() - wd); return { a, b: new Date(a.getTime() + 7 * 864e5), buckets: 7, label: i => ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][i], idx: t => Math.floor((t - a) / 864e5) }; }
+  if (range === 'month') { const a = new Date(now.getFullYear(), now.getMonth(), 1), b = new Date(now.getFullYear(), now.getMonth() + 1, 1), n = Math.round((b - a) / 864e5); return { a, b, buckets: n, label: i => (i % 5 === 0 || i === n - 1) ? String(i + 1) : '', idx: t => new Date(t).getDate() - 1 }; }
+  const a = new Date(now.getFullYear(), 0, 1), b = new Date(now.getFullYear() + 1, 0, 1);
+  return { a, b, buckets: 12, label: i => ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'][i], idx: t => new Date(t).getMonth() };
+}
+function renderStats() {
+  const w = statWindow(statRange), all = LS.get('trips', []).concat(trip && trip.km > 0.3 ? [{ start: trip.start, end: trip.lastT, km: trip.km, sec: trip.sec, max: trip.max, from: 'läuft gerade', to: '' }] : []);
+  const list = all.filter(x => x.start >= w.a.getTime() && x.start < w.b.getTime());
+  const km = list.reduce((a, x) => a + x.km, 0), sec = list.reduce((a, x) => a + x.sec, 0);
+  const cost = km * (+S.cons || 0) / 100 * (+S.price || 0);
+  const bins = Array(w.buckets).fill(0); list.forEach(x => { const i = w.idx(x.start); if (i >= 0 && i < bins.length) bins[i] += x.km; });
+  const mx = Math.max(1, ...bins);
+  document.querySelectorAll('#statTabs button').forEach(b => b.classList.toggle('on', b.dataset.r === statRange));
+  const fmtKm = v => v >= 100 ? Math.round(v).toLocaleString('de-AT') : v.toFixed(1).replace('.', ',');
+  $('#statTiles').innerHTML = [
+    ['Kilometer', fmtKm(km) + ' km'], ['Fahrzeit', sec ? fmtDur(sec) : '0 min'], ['Fahrten', String(list.length)],
+    ['Ø Tempo', sec > 60 ? Math.round(km / (sec / 3600)) + ' km/h' : '–'], ['Spritkosten', cost.toFixed(2).replace('.', ',') + ' €'], ['Spitze', list.length ? Math.round(Math.max(...list.map(x => x.max || 0))) + ' km/h' : '–']
+  ].map(([l, v]) => `<div class="tile"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  $('#statBars').innerHTML = bins.map((v, i) => `<div class="bcol" title="${esc(fmtKm(v))} km"><i style="height:${(v / mx * 100).toFixed(1)}%"></i><span>${esc(w.label(i))}</span></div>`).join('');
+  const recent = all.slice(-15).reverse();
+  $('#statList').innerHTML = recent.length ? recent.map(x => `<div class="trip"><div><b>${esc(new Date(x.start).toLocaleString('de-AT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</b><span>${esc([x.from, x.to].filter(Boolean).join(' → ') || 'Fahrt')}</span></div><div class="tripN">${esc(fmtKm(x.km))} km<span>${esc(fmtDur(x.sec || 60))}</span></div></div>`).join('')
+    : '<div class="hint">Noch keine Fahrten. Fahrten werden automatisch erfasst, solange die App offen ist.</div>';
+  $('#stCons').value = S.cons; $('#stPrice').value = S.price;
+}
+function openStats() { $('#stats').hidden = false; renderStats(); }
 
 /* ---------- Übertragen auf anderes Gerät ---------- */
 const r5 = p => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5];
@@ -1012,6 +1107,17 @@ function init() {
     $('#btnVoice').onclick = () => listen(t => command(t, false));
   }
   $('#btnPoi').onclick = () => openPOI('fuel');
+  $('#statClose').onclick = () => $('#stats').hidden = true;
+  $('#stats').onclick = e => { if (e.target.id === 'stats') $('#stats').hidden = true; };
+  $('#statTabs').onclick = e => { const b = e.target.closest('button'); if (b) { statRange = b.dataset.r; renderStats(); } };
+  $('#stCons').onchange = e => { S.cons = Math.max(0, +String(e.target.value).replace(',', '.') || 0); saveS(); renderStats(); };
+  $('#stPrice').onchange = e => { S.price = Math.max(0, +String(e.target.value).replace(',', '.') || 0); saveS(); renderStats(); };
+  $('#stClear').onclick = () => { $('#stClear').hidden = true; $('#stClearYes').hidden = false; };
+  $('#stClearYes').onclick = () => { LS.set('trips', []); $('#stClearYes').hidden = true; $('#stClear').hidden = false; renderStats(); toast('Fahrten gelöscht'); };
+  $('#btnStats').onclick = () => { $('#settings').hidden = true; openStats(); };
+  map.on('dragstart', clearWalk);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && trip) LS.set('tripCur', trip); });
+  map.on('load', drawParked);
   $('#btnLayers').onclick = e => { e.stopPropagation(); $('#mapMenu').hidden = !$('#mapMenu').hidden; };
   $('#mapMenu').onclick = e => {
     e.stopPropagation();
