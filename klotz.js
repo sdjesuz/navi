@@ -155,14 +155,13 @@ const KLOTZ = (() => {
     }
     return pics['p' + k] = toURL(c);
   }
-  /* Bodenplatte in Pfeilform, zeigt die Fahrtrichtung */
-  const PLATE = []; for (let y = -13; y <= 17; y++) { const half = Math.round((18 - y) * 0.56), notch = y < -7 ? (-7 - y) * 2 : 0; for (let x = -half; x < half; x++) { const a = x < 0 ? -x : x + 1; if (a > notch) PLATE.push({ x, y, edge: a > half - 2 || (notch && a <= notch + 2) || (y < -6 && a <= 2) }); } }
+  /* Kleiner Schatten am Boden, damit die Figur nicht schwebt */
+  const shadow = k => { const o = new Map(); for (const v of voxels(k).values()) if (v.z < 8) o.set(v.x + ',' + v.y, { x: v.x, y: v.y }); return [...o.values()]; };
   /* Ansicht von oben: Ersatz, wenn 3D nicht geht */
   function topView(k) {
     if (pics['t' + k]) return pics['t' + k];
-    const c = document.createElement('canvas'), s = 5; c.width = c.height = 36 * s; const g = c.getContext('2d'), top = new Map();
-    const dot = (x, y, col) => { g.fillStyle = col; g.fillRect((x + 18) * s, (17 - y) * s, s, s); };
-    PLATE.forEach(p => dot(p.x, p.y, p.edge ? '#ffffff' : '#2b5cff'));
+    const c = document.createElement('canvas'), s = 6; c.width = c.height = 28 * s; const g = c.getContext('2d'), top = new Map();
+    const dot = (x, y, col) => { g.fillStyle = col; g.fillRect((x + 14) * s, (13 - y) * s, s, s); };
     for (const v of voxels(k).values()) { const key = v.x + ',' + v.y, o = top.get(key); if (!o || o.z < v.z) top.set(key, v); }
     for (const v of top.values()) dot(v.x, v.y, mix(v.c, (v.z - 14) * 0.02 + grain(v)));
     return pics['t' + k] = toURL(c);
@@ -172,7 +171,7 @@ const KLOTZ = (() => {
   /* ---------- three.js-Modell: nur sichtbare Flächen, Schattierung fest eingerechnet ---------- */
   const DIRS = [[1, 0, 0, -0.16], [-1, 0, 0, -0.2], [0, 1, 0, -0.1], [0, -1, 0, -0.04], [0, 0, 1, 0.14], [0, 0, -1, -0.45]];
   function build(T, k) {
-    const m = voxels(k), root = new T.Group(), body = new T.Group(), legs = [], mat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }), col = new T.Color();
+    const m = voxels(k), root = new T.Group(), body = new T.Group(), legs = [], mat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, side: T.DoubleSide }) /* transparent: damit renderOrder den Schatten zuerst zeichnet */, col = new T.Color();
     for (const part of [0, 1, 2]) {
       const pos = [], cols = [], pivot = part ? 5 : 0;
       for (const v of m.values()) {
@@ -188,8 +187,9 @@ const KLOTZ = (() => {
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
       const mesh = new T.Mesh(g, mat); mesh.position.z = pivot; mesh.frustumCulled = false; if (part) legs[part - 1] = mesh; body.add(mesh);
     }
-    const flat = (list, color, z) => { const p = []; for (const { x, y } of list) p.push(x, y, z, x + 1, y, z, x + 1, y + 1, z, x, y, z, x + 1, y + 1, z, x, y + 1, z); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); const q = new T.Mesh(g, new T.MeshBasicMaterial({ color, side: T.DoubleSide, depthWrite: false, depthTest: false })); q.renderOrder = -1; q.frustumCulled = false; root.add(q); };
-    flat(PLATE.filter(p => p.edge), 0xffffff, 0); flat(PLATE.filter(p => !p.edge), 0x2b5cff, 0);
+    const p = []; for (const { x, y } of shadow(k)) p.push(x, y, 0, x + 1, y, 0, x + 1, y + 1, 0, x, y, 0, x + 1, y + 1, 0, x, y + 1, 0);
+    const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+    const sh = new T.Mesh(sg, new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, side: T.DoubleSide, depthWrite: false, depthTest: false })); sh.renderOrder = -1; sh.frustumCulled = false; root.add(sh);
     root.add(body);
     return { root, body, legs };
   }
