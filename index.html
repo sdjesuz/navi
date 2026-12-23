@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <div id="map"></div>
@@ -72,6 +72,7 @@
     <div class="seg"><button data-t="map">Karte</button><button data-t="sat">Satellit</button></div>
     <label class="sw" id="mHybridRow"><input type="checkbox" id="mHybrid"><span>Straßennamen drüber</span></label>
     <label class="sw"><input type="checkbox" id="mB3d"><span>3D-Gebäude</span></label>
+    <label class="sw"><input type="checkbox" id="mKlotz"><span>Klötzchen-Stil</span></label>
     <p class="hint small">Luftbilder: basemap.at, nur Österreich. Nicht offline speicherbar.</p>
   </div>
   <button id="btnPoi" class="fab" aria-label="Tankstellen und Raststätten" title="Tanken und Rasten">
@@ -131,6 +132,11 @@
       <label class="sw"><input type="checkbox" id="sLimit"><span>Warnton bei zu schnell</span></label>
       <label class="sw"><input type="checkbox" id="sWeather"><span>Wetter auf der Route</span></label>
       <button id="btnTestVoice" class="ghost">Ansage testen</button>
+    </section>
+
+    <section>
+      <h3>Aussehen</h3>
+      <div class="seg" id="sLook"><button data-v="std">Standard</button><button data-v="klotz">Klötzchen</button></div>
     </section>
 
     <section>
@@ -222,7 +228,7 @@
       <div class="row"><button id="btnClearHist" class="ghost">Verlauf löschen</button><button id="btnClearHome" class="ghost">Zuhause löschen</button></div>
     </section>
 
-    <p class="hint small">Karte © OpenStreetMap-Mitwirkende, OpenFreeMap · Suche: Photon · Routen: OSRM, TomTom oder Valhalla (FOSSGIS) · Erzähler: Wikipedia (CC BY-SA), Stimme Thorsten: Piper · Blitzer aus OpenStreetMap, ohne Gewähr.</p>
+    <p class="hint small">Karte © OpenStreetMap-Mitwirkende, OpenFreeMap · Suche: Photon · Routen: OSRM, TomTom oder Valhalla (FOSSGIS) · Erzähler: Wikipedia (CC BY-SA), Stimme Thorsten: Piper · Schrift im Klötzchen-Stil: Pixelify Sans (OFL) · Blitzer aus OpenStreetMap, ohne Gewähr.</p>
   </div>
 </div>
 
@@ -278,6 +284,7 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
-<script src="app.js?v=20"></script>
+<script src="klotz.js?v=21"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>
