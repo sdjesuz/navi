@@ -232,7 +232,7 @@ body.light #stats{background:#0005}
 .wxBig{font-size:30px;line-height:1}
 .qi{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
 
-#puckChoice{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.pucks{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
 #puckChoice button{background:var(--panel2);border-radius:14px;padding:8px 4px;border:3px solid transparent;display:grid;justify-items:center;gap:2px;min-height:44px}
 #puckChoice button.on{border-color:var(--blue)}
 #puckChoice svg{width:52px;height:52px}
@@ -304,3 +304,37 @@ body.nav #alertsWrap{right:74px}
 body.light #later{background:#0005}
 @media (min-width:700px){#later .panel{width:460px;margin-left:10px;border-radius:22px;margin-bottom:10px}}
 @media (max-width:420px){#btnStory{width:42px}}
+
+#puckChoice small{font-size:11px;color:var(--mute)}
+#puckChoice svg image{image-rendering:auto}
+
+/* ---------- Klötzchen-Stil ---------- */
+@font-face{font-family:"Pixelify Sans";src:url(fonts/pixelify-sans-600.woff2) format("woff2");font-weight:400 900;font-display:swap}
+body.klotz{--panel:#241a33;--panel2:#382b50;--ink:#fff3dc;--mute:#bfaecb;--line:#ffffff22;--sel:#2b3f86;--blue:#3f6bff;--red:#e5484d;--green:#35a878;--amber:#ffb52e;--chipBg:#5a3f1e;--chipFg:#ffd98a;--track:#574870;--out:#0f0918;
+  --hi:#ffffff26;--lo:#0000004d;--px:0 -4px 0 0 var(--out),0 4px 0 0 var(--out),-4px 0 0 0 var(--out),4px 0 0 0 var(--out);--bev:inset 3px 3px 0 var(--hi),inset -3px -3px 0 var(--lo)}
+body.klotz.light{--panel:#fff6e2;--panel2:#f3e1bd;--ink:#2b1d3a;--mute:#6b5876;--line:#2b1d3a26;--sel:#d5e0ff;--blue:#2b5cff;--red:#d93a40;--green:#218a5e;--amber:#b86a00;--chipBg:#ffdf8f;--chipFg:#5c3a00;--track:#c9b592;--out:#2b1d3a;--hi:#ffffffb0;--lo:#2b1d3a2e}
+/* Kanten statt Rundungen; das Tempolimit bleibt rund wie das echte Schild */
+body.klotz :is(#searchForm,#results,.iconBtn,#banner,#bNext,.alert,.fab,#speed,#sheet,#quick button,.primary,.ghost,.stop,.panel,.seg,.seg button,.sw input,.sw input::after,#toast,.rt,#rbar,#rbPop,.bi,.bi em,#mapMenu,.pucks button,#story,.stB,#stMenu,input,textarea,.bar,.bar i,.chip){border-radius:0}
+body.klotz :is(#searchForm,#banner,.fab,#speed,#rbar,#rbPop,#mapMenu,#story,#stMenu,.alert,#toast,#results){box-shadow:var(--px),var(--bev),0 10px 0 0 #0003}
+body.klotz :is(.primary,.ghost,.stop,.iconBtn,#quick button,.pucks button,.rt,.seg button.on){box-shadow:var(--bev)}
+body.klotz :is(.primary,.ghost,.stop,.iconBtn,.fab,#quick button):active{box-shadow:inset 3px 3px 0 var(--lo),inset -3px -3px 0 var(--hi)}
+body.klotz #sheet{box-shadow:0 -4px 0 0 var(--out),inset 0 4px 0 var(--hi)}
+body.klotz :is(#top,#banner){left:14px;right:14px}
+body.klotz #banner{border:0;top:calc(var(--st) + 14px)}
+body.klotz #bNext{right:16px;bottom:-38px;box-shadow:0 4px 0 0 var(--out),-4px 0 0 0 var(--out),4px 0 0 0 var(--out)}
+body.klotz #fabs{right:14px;gap:16px}
+body.klotz.nav #fabs{right:auto;left:14px}
+body.klotz .fab{width:54px;height:54px}
+body.klotz .fab.on{outline:0;background:var(--sel)}
+body.klotz #speed{border:0;left:14px}
+body.klotz #speed.fast{background:var(--red);color:#fff}
+body.klotz #speed.fast span{color:#fff}
+body.klotz #limit{left:112px}
+body.klotz #rbar{right:10px}
+body.klotz .sw input::after{box-shadow:inset -3px -3px 0 #0002}
+body.klotz .pucks button{border:0}
+body.klotz .pucks button.on{background:var(--sel);outline:4px solid var(--blue);outline-offset:-4px}
+body.klotz .pucks svg{width:72px;height:72px}
+/* Pixelschrift nur für Überschriften und Knöpfe; Zahlen und Straßennamen bleiben in der gut lesbaren Systemschrift */
+body.klotz :is(h2,h3,.primary){font-family:"Pixelify Sans",system-ui,sans-serif;letter-spacing:.2px}
+body.klotz h2{font-size:26px}

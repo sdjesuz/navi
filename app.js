@@ -6,7 +6,7 @@ const LS = {
   get(k, d) { try { const v = localStorage.getItem('navi.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('navi.' + k, JSON.stringify(v)); } catch (e) {} }
 };
-const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, cons: 7, price: 1.6, weather: true, puck: 'arrow', comfort: 0, vehicle: 'car', vdims: {}, story: false, storyStyle: 'kurz', storyFreq: 'normal', engine: 'phone', piperNav: false, mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
+const S = Object.assign({ key: '', voice: true, cams: true, night: 'auto', traffic: true, avoidMw: false, fuel: 'DIE', limitBeep: true, cons: 7, price: 1.6, weather: true, puck: 'arrow', theme: 'std', pucks: {}, comfort: 0, vehicle: 'car', vdims: {}, story: false, storyStyle: 'kurz', storyFreq: 'normal', engine: 'phone', piperNav: false, mapType: 'map', hybrid: true, b3d: true }, LS.get('settings', {}));
 const saveS = () => LS.set('settings', S);
 const STYLES = { day: 'https://tiles.openfreemap.org/styles/liberty', night: 'https://tiles.openfreemap.org/styles/dark' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -143,23 +143,38 @@ function isNight() {
   const el = deg(Math.asin(Math.sin(rad(p[1])) * Math.sin(rad(decl)) + Math.cos(rad(p[1])) * Math.cos(rad(decl)) * Math.cos(rad(ha))));
   return el < -2;
 }
+const klotz = () => S.theme === 'klotz';
 function applyTheme() {
   const night = isNight();
-  const want = night && !darkFailed ? 'night' : 'day';
-  $('#map').classList.toggle('invert', night && darkFailed);
+  const want = klotz() ? (night ? 'klotz-night' : 'klotz-day') : night && !darkFailed ? 'night' : 'day';
+  $('#map').classList.toggle('invert', night && darkFailed && !klotz());
+  document.body.classList.toggle('klotz', klotz());
   document.body.classList.toggle('light', !night);
-  const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.setAttribute('content', night ? '#0f1720' : '#ffffff');
-  if (curStyle !== want) { curStyle = want; map.setStyle(STYLES[want], { diff: false }); }
+  const tc = document.querySelector('meta[name=theme-color]'); if (tc) tc.setAttribute('content', klotz() ? (night ? '#241a33' : '#fff6e2') : night ? '#0f1720' : '#ffffff');
+  if (curStyle !== want) { curStyle = want; map.setStyle(klotz() ? KLOTZ.style(night) : STYLES[want], { diff: false }); }
+}
+/* Aussehen umschalten; jedes Aussehen merkt sich sein eigenes Fahrzeug-Symbol */
+function setLook(t) {
+  if (t === S.theme) return;
+  S.pucks = { ...S.pucks, [S.theme]: S.puck };
+  S.theme = t; saveS();
+  applyTheme(); renderLook();
+  setPuck(S.pucks[t] || (t === 'klotz' ? 'k_resi' : 'arrow'));
+}
+function renderLook() {
+  document.querySelectorAll('#sLook button').forEach(b => b.classList.toggle('on', b.dataset.v === S.theme));
+  $('#mKlotz').checked = klotz();
 }
 const empty = { type: 'FeatureCollection', features: [] };
 function addLayers() {
   for (const id of ['walk', 'alts', 'route', 'jams', 'cams']) if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: empty });
   const w = (a, b) => ['interpolate', ['linear'], ['zoom'], 10, a, 17, b];
+  const kl = klotz();
   map.addLayer({ id: 'walk', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#7b4dff', 'line-width': w(3, 7), 'line-dasharray': [0.2, 2] } });
   map.addLayer({ id: 'alts-case', type: 'line', source: 'alts', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#5a6875', 'line-width': w(7, 18) } });
   map.addLayer({ id: 'alts', type: 'line', source: 'alts', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#a9b8c6', 'line-width': w(4, 12) } });
-  map.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0a3a8c', 'line-width': w(7, 20) } });
-  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#2f86ff', 'line-width': w(4, 13) } });
+  map.addLayer({ id: 'route-case', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': kl ? '#ffffff' : '#0a3a8c', 'line-width': kl ? w(9, 23) : w(7, 20) } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': kl ? '#2b5cff' : '#2f86ff', 'line-width': w(4, 13) } });
   map.addLayer({ id: 'jams', type: 'line', source: 'jams', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'col'], 'line-width': w(4, 13) } });
   map.addLayer({ id: 'cams', type: 'symbol', source: 'cams', layout: {
     'icon-image': ['concat', ['case', ['==', ['get', 'sc'], 1], 'sc', 'cam'], ['case', ['>', ['get', 'max'], 0], ['concat', '-', ['to-string', ['get', 'max']]], '']],
@@ -290,7 +305,10 @@ const ICON_WORK = '<svg class="qi" viewBox="0 0 24 24"><rect x="3" y="7" width="
 const ICON_STAR = '<svg class="qi" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor"/></svg>';
 /* Fahrzeug-Symbole (von oben, Front zeigt nach oben) */
 const PUCKS = { arrow: 'Pfeil', van: 'Van schwarz', white: 'Auto weiß', red: 'Auto rot', sport: 'Sportwagen gelb', van3d: 'Van 3D' };
+for (const [k, f] of Object.entries(KLOTZ.figs)) PUCKS[k] = f.name;
+const is3d = k => k === 'van3d' || KLOTZ.has(k);
 function puckSVG(k) {
+  if (KLOTZ.has(k)) return KLOTZ.top(k);
   const halo = '<circle cx="26" cy="26" r="24" fill="#2f86ff2e"/>';
   if (k === 'van3d') return puckSVG('van').replace('</svg>', '<rect x="27" y="33" width="22" height="14" rx="4" fill="#2f86ff"/><text x="38" y="44" font-size="11" font-weight="800" text-anchor="middle" fill="#fff" font-family="system-ui">3D</text></svg>');
   if (k === 'van') return `<svg viewBox="0 0 52 52">${halo}
@@ -322,10 +340,13 @@ function setPuck(k) {
 }
 function renderPuckChoice() {
   const box = $('#puckChoice'); if (!box) return;
-  box.innerHTML = Object.entries(PUCKS).map(([k, l]) => `<button data-k="${k}" class="${k === S.puck ? 'on' : ''}">${puckSVG(k)}<span>${esc(l)}</span></button>`).join('');
+  const btn = k => `<button data-k="${k}" class="${k === S.puck ? 'on' : ''}">${KLOTZ.has(k) ? KLOTZ.portrait(k) : puckSVG(k)}<span>${esc(PUCKS[k])}</span>${KLOTZ.has(k) ? `<small>${esc(KLOTZ.figs[k].hint)}</small>` : ''}</button>`;
+  const grp = (t, ks) => `<p class="hint">${t}</p><div class="pucks">${ks.map(btn).join('')}</div>`;
+  const all = Object.keys(PUCKS), figs = grp('Klötzchen-Figuren', all.filter(KLOTZ.has)), cars = grp('Fahrzeuge', all.filter(k => !KLOTZ.has(k)));
+  box.innerHTML = klotz() ? figs + cars : cars + figs;
 }
 /* ---------- 3D-Van (three.js, eigenes Modell im Vito-Stil) ---------- */
-let THREEmod = null, van3dFail = false;
+let THREEmod = null, puck3dFail = false, puck3dKey = null;
 async function threeLib() {
   if (!THREEmod) THREEmod = await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js');
   return THREEmod;
@@ -382,21 +403,37 @@ function buildVan(T) {
   return g;
 }
 let van3dHead = 0;
-function van3dLayer(T) {
+function puck3dLayer(T, key) {
+  const fig = KLOTZ.has(key) ? KLOTZ.build(T, key) : null;
   return {
-    id: 'van3d', type: 'custom', renderingMode: '3d',
+    id: 'puck3d', type: 'custom', renderingMode: '3d',
     onAdd(m, gl) {
-      this.cam = new T.Camera(); this.scene = new T.Scene(); this.scene.add(buildVan(T));
+      this.cam = new T.Camera(); this.scene = new T.Scene(); this.scene.add(fig ? fig.root : buildVan(T));
       this.renderer = new T.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
       this.renderer.autoClear = false;
+    },
+    onRemove() {
+      this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      this.renderer.dispose();
     },
     render(gl, arg) {
       if (!me) return;
       const mat = arg && arg.defaultProjectionData ? arg.defaultProjectionData.mainMatrix : arg;
-      if (me.heading != null && (me.speed || 0) > 0.8) van3dHead = me.heading;
+      const moving = (me.speed || 0) > 0.8;
+      if (me.heading != null && moving) van3dHead = me.heading;
       const mc = maplibregl.MercatorCoordinate.fromLngLat(me.p, 0), z = map.getZoom();
       const mpp = 40075016.686 * Math.cos(rad(me.p[1])) / (512 * 2 ** z);
-      const s = mc.meterInMercatorCoordinateUnits() * Math.max(1, 43 * mpp / 5.14);
+      // Van: 5,14 m lang, mindestens 43 px. Figur: ein Klötzchen = 0,2 m, mindestens 3,6 px
+      const s = mc.meterInMercatorCoordinateUnits() * (fig ? Math.max(0.2, 3.6 * mpp) : Math.max(1, 43 * mpp / 5.14));
+      if (fig) {
+        // Bei flacher Karte die Figur zum Betrachter kippen, sonst sähe man nur den Kopf von oben
+        const h = rad(van3dHead - map.getBearing()), tilt = -rad(Math.max(0, 48 - map.getPitch()));
+        const R = new T.Matrix4().makeRotationZ(h).multiply(new T.Matrix4().makeRotationX(tilt)).multiply(new T.Matrix4().makeRotationZ(-h));
+        // Schritte laufen nur mit, wenn die Karte ohnehin neu zeichnet (kein Extra-Stromverbrauch)
+        const t = moving ? performance.now() / 110 : 0;
+        fig.body.matrixAutoUpdate = false; fig.body.matrix.copy(R).multiply(new T.Matrix4().makeTranslation(0, 0, Math.abs(Math.sin(t)) * 0.8));
+        fig.legs.forEach((l, i) => { l.rotation.x = Math.sin(t) * (i ? -0.6 : 0.6); });
+      }
       const M = new T.Matrix4().fromArray(mat);
       const Lm = new T.Matrix4().makeTranslation(mc.x, mc.y, mc.z).multiply(new T.Matrix4().makeScale(s, -s, s)).multiply(new T.Matrix4().makeRotationZ(-rad(van3dHead)));
       this.cam.projectionMatrix = M.multiply(Lm);
@@ -405,14 +442,15 @@ function van3dLayer(T) {
   };
 }
 function applyPuck3d() {
-  const want = S.puck === 'van3d' && !van3dFail;
+  const key = S.puck, want = is3d(key) && !puck3dFail;
   if (meMarker) meMarker.getElement().style.visibility = want ? 'hidden' : '';
   if (!map || !map.getLayer) return;
-  if (!want) { if (map.getLayer('van3d')) map.removeLayer('van3d'); return; }
-  if (map.getLayer('van3d') || !map.isStyleLoaded()) return;
-  threeLib().then(T => { if (S.puck === 'van3d' && !map.getLayer('van3d')) { map.addLayer(van3dLayer(T)); map.triggerRepaint(); } })
-    .catch(e => { console.warn(e); van3dFail = true; toast('3D-Van geht auf diesem Gerät nicht, nehme den flachen Van'); setPuck('van'); });
+  if (map.getLayer('puck3d') && (!want || puck3dKey !== key)) map.removeLayer('puck3d');
+  if (!want || map.getLayer('puck3d') || !map.getLayer('route')) return;
+  threeLib().then(T => { if (S.puck === key && map.getLayer('route') && !map.getLayer('puck3d')) { puck3dKey = key; map.addLayer(puck3dLayer(T, key)); map.triggerRepaint(); } })
+    .catch(e => { console.warn(e); puck3dFail = true; toast('3D geht auf diesem Gerät gerade nicht, nehme das flache Symbol'); if (key === 'van3d') setPuck('van'); else applyPuck3d(); });
 }
+
 /* ---------- Routing ---------- */
 async function getRoutes(pts, alt) {
   alt = alt && pts.length === 2;
@@ -796,7 +834,7 @@ function onPos(p, heading, speed, acc, fromSim) {
     applyPuck3d();
   }
   meMarker.setLngLat(p); if (me.heading != null) meMarker.setRotation(me.heading);
-  if (S.puck === 'van3d' && map.getLayer('van3d')) map.triggerRepaint();
+  if (map.getLayer('puck3d')) map.triggerRepaint();
   $('#speed b').textContent = Math.round((me.speed || 0) * 3.6);
   $('#gpsState').textContent = fromSim ? 'Probefahrt' : `GPS bereit · Genauigkeit ±${Math.round(acc || 0)} m`;
   if (nav && route) progress();
@@ -1913,10 +1951,12 @@ function checkImportHash() {
 
 /* ---------- Start ---------- */
 function init() {
-  map = new maplibregl.Map({ container: 'map', style: STYLES.day, center: LS.get('last', [16.37, 48.21]), zoom: 13, attributionControl: { compact: true }, maxPitch: 60 });
-  curStyle = 'day';
+  map = new maplibregl.Map({ container: 'map', style: klotz() ? KLOTZ.style(isNight()) : STYLES.day, center: LS.get('last', [16.37, 48.21]), zoom: 13, attributionControl: { compact: true }, maxPitch: 60 });
+  curStyle = klotz() ? (isNight() ? 'klotz-night' : 'klotz-day') : 'day';
+  if (klotz()) applyTheme();
+  renderLook();
   map.on('style.load', addLayers);
-  map.on('styleimagemissing', e => { const im = camIcon(e.id); if (im && !map.hasImage(e.id)) map.addImage(e.id, im, { pixelRatio: 2 }); });
+  map.on('styleimagemissing', e => { const k = KLOTZ.image(e.id); if (k && !map.hasImage(e.id)) { map.addImage(e.id, k.img, k.opt); return; } const im = camIcon(e.id); if (im && !map.hasImage(e.id)) map.addImage(e.id, im, { pixelRatio: 2 }); });
   map.on('error', e => {
     const u = String(e && e.error && (e.error.url || e.error.message) || '');
     if (curStyle === 'night' && !darkFailed && u.includes('/styles/dark')) { darkFailed = true; curStyle = null; applyTheme(); }
@@ -2040,6 +2080,8 @@ function init() {
   $('#sCams').onchange = e => { S.cams = e.target.checked; saveS(); drawCams(); };
   $('#sAvoid').onchange = e => { S.avoidMw = e.target.checked; saveS(); };
   $('#sNight').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.night = b.dataset.v; saveS(); document.querySelectorAll('#sNight button').forEach(x => x.classList.toggle('on', x === b)); applyTheme(); };
+  $('#sLook').onclick = e => { const b = e.target.closest('button'); if (b) setLook(b.dataset.v); };
+  $('#mKlotz').onchange = e => setLook(e.target.checked ? 'klotz' : 'std');
   $('#btnTestVoice').onclick = () => { unlockAudio(); beep(1); say('In 300 Metern biegen Sie rechts ab', true); };
   $('#btnKeySave').onclick = saveKey;
   $('#btnOffSave').onclick = saveOffline;
